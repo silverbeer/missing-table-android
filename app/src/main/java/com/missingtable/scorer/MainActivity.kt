@@ -219,6 +219,7 @@ private fun AppNav(
                         // preview and result, and scoring is a button there for those
                         // the server says may manage this match.
                         onOpenMatch = { match -> navController.navigate("match/${match.id}") },
+                        onOpenMatchId = { id -> navController.navigate("match/$id") },
                         onOpenTeam = { link -> navController.navigate(teamRoute(link)) },
                         onOpenNotificationPrefs = { navController.navigate("notification-prefs") },
                         onUpdateChecked = { forceUpdate.value = it },
@@ -411,6 +412,8 @@ private enum class HomeTab(val label: String) {
 private fun HomeShell(
     container: AppContainer,
     onOpenMatch: (com.missingtable.scorer.data.api.MatchSummary) -> Unit,
+    // Tournament rows are not MatchSummary; the match screen loads by id (SB-1890).
+    onOpenMatchId: (Int) -> Unit,
     onOpenTeam: (TeamLink) -> Unit,
     onOpenNotificationPrefs: () -> Unit,
     onUpdateChecked: (forceUpdate: Boolean) -> Unit,
@@ -499,7 +502,7 @@ private fun HomeShell(
                     onDownloadUpdate = downloadLatest,
                 )
                 HomeTab.Table -> TableScreen(container, onOpenTeam = onOpenTeam)
-                HomeTab.Tournaments -> TournamentsScreen(container)
+                HomeTab.Tournaments -> TournamentsScreen(container, onOpenMatch = onOpenMatchId)
                 HomeTab.Leaders -> LeaderboardScreen(container)
                 HomeTab.Profile -> ProfileScreen(
                     container,

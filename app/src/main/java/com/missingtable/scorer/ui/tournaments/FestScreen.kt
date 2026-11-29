@@ -1,6 +1,7 @@
 package com.missingtable.scorer.ui.tournaments
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +67,7 @@ import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.FestTeams
 import com.missingtable.scorer.ui.common.TeamCrest
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -83,6 +86,7 @@ fun FestView(
     location: String?,
     fallbackAgeGroups: List<AgeGroupDto>,
     onBack: () -> Unit,
+    onOpenMatch: (Int) -> Unit = {},
 ) {
     val api = container.api
     val zone = remember(location) { FestSchedule.venueZone(location) ?: ZoneId.systemDefault() }
@@ -100,10 +104,15 @@ fun FestView(
     var filtersAge by remember { mutableStateOf<Int?>(null) }
 
     // League / conference / stage / group on top of age + day (SB-1885).
-    var selection by remember(tournamentId) { mutableStateOf(FestFilters.Selection()) }
+    // Saveable so Back from a match's detail lands on the same view (SB-1890).
+    var selection by rememberSaveable(tournamentId, stateSaver = jsonSaver<FestFilters.Selection>()) {
+        mutableStateOf(FestFilters.Selection())
+    }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     // Team mode (SB-1886): one team's whole schedule, every day, no filters.
-    var team by remember(tournamentId) { mutableStateOf<TournamentTeam?>(null) }
+    var team by rememberSaveable(tournamentId, stateSaver = jsonSaver<TournamentTeam?>()) {
+        mutableStateOf<TournamentTeam?>(null)
+    }
     var searching by remember { mutableStateOf(false) }
 
     var matches by remember { mutableStateOf<List<TournamentMatch>>(emptyList()) }
@@ -313,10 +322,19 @@ fun FestView(
                 showing = FestSchedule.showingLabel(matches.size, total),
                 loadingMore = loadingMore,
                 onLoadMore = ::loadMore,
+                onOpenMatch = onOpenMatch,
             )
         }
     }
 }
+
+/** A rememberSaveable saver through JSON, for the small @Serializable view state. */
+private inline fun <reified T> jsonSaver(): Saver<T, String> = Saver(
+    save = { saveJson.encodeToString(it) },
+    restore = { runCatching { saveJson.decodeFromString<T>(it) }.getOrNull() },
+)
+
+private val saveJson = Json { ignoreUnknownKeys = true }
 
 /** The counts the per-age request carries, merged into the full age list. */
 private fun mergeAgeCounts(all: List<FilterAgeGroup>, fresh: List<FilterAgeGroup>): List<FilterAgeGroup> {
@@ -457,6 +475,7 @@ private fun FestMatchList(
     showing: String?,
     loadingMore: Boolean,
     onLoadMore: () -> Unit,
+    onOpenMatch: (Int) -> Unit,
 ) {
     // A club's schedule can span its age groups (SB-1889): then say which.
     val showAge = FestSchedule.mixesAgeGroups(matches)
@@ -472,13 +491,13 @@ private fun FestMatchList(
                 }
                 FestSchedule.timeSlots(dayMatches, zone).forEach { slot ->
                     item(key = "slot-$date-${slot.key}") { SlotHeader(slot.label ?: "Time TBD") }
-                    items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge) }
+                    items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge, onClick = { onOpenMatch(it.id) }) }
                 }
             }
         } else {
             FestSchedule.timeSlots(matches, zone).forEach { slot ->
                 item(key = "slot-${slot.key}") { SlotHeader(slot.label ?: "Time TBD") }
-                items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge) }
+                items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge, onClick = { onOpenMatch(it.id) }) }
             }
         }
         if (showing != null) {
@@ -511,10 +530,18 @@ private fun SlotHeader(text: String, big: Boolean = false) {
 }
 
 @Composable
-internal fun FestMatchCard(m: TournamentMatch, zone: ZoneId, showAge: Boolean = false) {
+internal fun FestMatchCard(
+    m: TournamentMatch,
+    zone: ZoneId,
+    showAge: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     val state = FestSchedule.state(m)
     val hasScore = m.homeScore != null && m.awayScore != null
-    Card(Modifier.fillMaxWidth()) {
+    val tap = if (onClick != null) {
+        Modifier.clickable(onClickLabel = "Open match preview", onClick = onClick)
+    } else Modifier
+    Card(Modifier.fillMaxWidth().then(tap)) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
