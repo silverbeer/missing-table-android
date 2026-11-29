@@ -458,6 +458,8 @@ private fun FestMatchList(
     loadingMore: Boolean,
     onLoadMore: () -> Unit,
 ) {
+    // A club's schedule can span its age groups (SB-1889): then say which.
+    val showAge = FestSchedule.mixesAgeGroups(matches)
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -470,13 +472,13 @@ private fun FestMatchList(
                 }
                 FestSchedule.timeSlots(dayMatches, zone).forEach { slot ->
                     item(key = "slot-$date-${slot.key}") { SlotHeader(slot.label ?: "Time TBD") }
-                    items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone) }
+                    items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge) }
                 }
             }
         } else {
             FestSchedule.timeSlots(matches, zone).forEach { slot ->
                 item(key = "slot-${slot.key}") { SlotHeader(slot.label ?: "Time TBD") }
-                items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone) }
+                items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge) }
             }
         }
         if (showing != null) {
@@ -509,7 +511,7 @@ private fun SlotHeader(text: String, big: Boolean = false) {
 }
 
 @Composable
-internal fun FestMatchCard(m: TournamentMatch, zone: ZoneId) {
+internal fun FestMatchCard(m: TournamentMatch, zone: ZoneId, showAge: Boolean = false) {
     val state = FestSchedule.state(m)
     val hasScore = m.homeScore != null && m.awayScore != null
     Card(Modifier.fillMaxWidth()) {
@@ -525,7 +527,8 @@ internal fun FestMatchCard(m: TournamentMatch, zone: ZoneId) {
             val pens = if (m.homePenaltyScore != null && m.awayPenaltyScore != null) {
                 "Pens ${m.homePenaltyScore}–${m.awayPenaltyScore}"
             } else null
-            val meta = listOfNotNull(FestSchedule.stageLine(m), m.location?.takeIf { it.isNotBlank() }, pens)
+            val age = m.ageGroup?.name?.takeIf { showAge && it.isNotBlank() }
+            val meta = listOfNotNull(age, FestSchedule.stageLine(m), m.location?.takeIf { it.isNotBlank() }, pens)
             if (meta.isNotEmpty()) {
                 Text(
                     meta.joinToString("  ·  "),
