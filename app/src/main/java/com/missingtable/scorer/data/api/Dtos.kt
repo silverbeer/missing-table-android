@@ -498,10 +498,90 @@ data class TournamentMatch(
     @SerialName("age_group") val ageGroup: AgeGroupDto? = null,
     @SerialName("home_team") val homeTeam: TeamRef? = null,
     @SerialName("away_team") val awayTeam: TeamRef? = null,
+    // Club crests, lifted off each team by the backend (`_flatten_clubs`).
+    @SerialName("home_team_club") val homeTeamClub: TeamClub? = null,
+    @SerialName("away_team_club") val awayTeamClub: TeamClub? = null,
+    /** The pitch, from the feed (SB-1874); absent before the migration. */
+    val location: String? = null,
+    /** The stage the backend files this match under (SB-1873/1875). */
+    @SerialName("stage_key") val stageKey: String? = null,
+    @SerialName("stage_label") val stageLabel: String? = null,
+    /** The group/pool/bracket inside that stage, when there is one. */
+    @SerialName("stage_group") val stageGroup: String? = null,
 )
 
 @Serializable
 data class TeamRef(val id: Int, val name: String = "")
+
+// ── Large tournaments — MLS NEXT Fest (SB-1884) ─────────────────────────────
+// `GET /api/tournaments/{id}/matches` + `/filters`. Contract:
+// missing-table docs/features/TOURNAMENTS.md "Large tournaments" → Endpoints.
+// Every count is nullable on purpose: null is "not counted", never zero.
+
+@Serializable
+data class TournamentMatchPage(
+    val matches: List<TournamentMatch> = emptyList(),
+    val total: Int = 0,
+    val limit: Int = 0,
+    val offset: Int = 0,
+)
+
+@Serializable
+data class TournamentFilters(
+    @SerialName("facets_available") val facetsAvailable: Boolean = false,
+    @SerialName("age_groups") val ageGroups: List<FilterAgeGroup> = emptyList(),
+    val groups: List<FilterGroup>? = null,
+    val days: List<FilterDay>? = null,
+    val conferences: List<FilterConference>? = null,
+    val unplaced: FilterUnplaced? = null,
+    val leagues: List<FilterLeague>? = null,
+    val stages: List<FilterStage>? = null,
+    @SerialName("unstaged_count") val unstagedCount: Int? = null,
+    /** The venue's date (YYYY-MM-DD) — "today" means the venue's day. */
+    val today: String? = null,
+)
+
+@Serializable
+data class FilterAgeGroup(
+    val id: Int,
+    val name: String = "",
+    val matches: Int? = null,
+    @SerialName("matches_on_date") val matchesOnDate: Int? = null,
+)
+
+@Serializable
+data class FilterGroup(
+    val key: String,
+    val division: String? = null,
+    val label: String? = null,
+    val stage: String? = null,
+    val round: String? = null,
+    val matches: Int? = null,
+)
+
+@Serializable
+data class FilterDay(val date: String, val count: Int? = null)
+
+@Serializable
+data class FilterConference(
+    val id: Int,
+    val name: String = "",
+    val league: String? = null,
+    @SerialName("team_count") val teamCount: Int? = null,
+)
+
+@Serializable
+data class FilterUnplaced(val count: Int? = null, val total: Int? = null)
+
+@Serializable
+data class FilterLeague(
+    val league: String,
+    @SerialName("match_count") val matchCount: Int? = null,
+    @SerialName("team_count") val teamCount: Int? = null,
+)
+
+@Serializable
+data class FilterStage(val key: String, val label: String? = null, val count: Int? = null)
 
 @Serializable
 data class PlayerStatsResponse(

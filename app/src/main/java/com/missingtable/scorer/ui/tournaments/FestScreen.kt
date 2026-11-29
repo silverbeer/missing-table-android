@@ -1,0 +1,490 @@
+package com.missingtable.scorer.ui.tournaments
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.missingtable.scorer.AppContainer
+import com.missingtable.scorer.data.api.AgeGroupDto
+import com.missingtable.scorer.data.api.FilterAgeGroup
+import com.missingtable.scorer.data.api.FilterDay
+import com.missingtable.scorer.data.api.TournamentFilters
+import com.missingtable.scorer.data.api.TournamentMatch
+import com.missingtable.scorer.domain.FestSchedule
+import com.missingtable.scorer.ui.common.TeamCrest
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * A large tournament — MLS NEXT Fest, ~2,400 matches (SB-1884).
+ *
+ * Never calls the unpaged detail endpoint (it is capped at 1,000 rows). One
+ * age group and one day at a time, 200 rows a page, under kickoff time-slot
+ * headers in venue time — the same model as the web's large mode.
+ */
+@Composable
+fun FestView(
+    container: AppContainer,
+    tournamentId: Int,
+    name: String,
+    location: String?,
+    fallbackAgeGroups: List<AgeGroupDto>,
+    onBack: () -> Unit,
+) {
+    val api = container.api
+    val zone = remember(location) { FestSchedule.venueZone(location) ?: ZoneId.systemDefault() }
+    val scope = rememberCoroutineScope()
+
+    var ageGroupId by rememberSaveable(tournamentId) { mutableStateOf<Int?>(null) }
+    var day by rememberSaveable(tournamentId) { mutableStateOf<String?>(null) }
+    var today by remember { mutableStateOf<String?>(null) }
+    var ageGroups by remember { mutableStateOf<List<FilterAgeGroup>>(emptyList()) }
+
+    // The filters belong to one age group; `filtersAge` says which, and that
+    // the answer (or its failure) is in. Matches wait for it so an age change
+    // never fetches the old age's day.
+    var filters by remember { mutableStateOf<TournamentFilters?>(null) }
+    var filtersAge by remember { mutableStateOf<Int?>(null) }
+
+    var matches by remember { mutableStateOf<List<TournamentMatch>>(emptyList()) }
+    var total by remember { mutableStateOf(0) }
+    var nextOffset by remember { mutableStateOf(0) }
+    var loadedKey by remember { mutableStateOf<Pair<Int, String?>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var refreshTick by remember { mutableStateOf(0) }
+
+    // 1. Which age group to open on. Sent with the venue's calendar day as
+    //    best we know it; the server's `today` is not known until it answers.
+    LaunchedEffect(tournamentId) {
+        val deviceToday = LocalDate.now(zone).toString()
+        runCatching { api.tournamentFilters(tournamentId, onDate = deviceToday) }
+            .onSuccess { f ->
+                today = f.today ?: deviceToday
+                ageGroups = f.ageGroups
+                if (ageGroupId == null) {
+                    ageGroupId = FestSchedule.pickAgeGroup(f.ageGroups) ?: fallbackAgeGroups.firstOrNull()?.id
+                }
+            }
+            .onFailure {
+                // Filters are decoration: the list still loads, by the
+                // tournament's own age groups, with no counts.
+                today = deviceToday
+                ageGroups = fallbackAgeGroups.map { FilterAgeGroup(it.id, it.name) }
+                if (ageGroupId == null) ageGroupId = fallbackAgeGroups.firstOrNull()?.id
+            }
+        if (ageGroupId == null) error = "This tournament has no age groups yet"
+    }
+
+    // 2. The age group's filters: its days, and (later) groups / stages.
+    LaunchedEffect(tournamentId, ageGroupId, day, refreshTick) {
+        val age = ageGroupId ?: return@LaunchedEffect
+        val onDate = day ?: today
+        runCatching { api.tournamentFilters(tournamentId, ageGroupId = age, onDate = onDate) }
+            .onSuccess { f ->
+                filters = f
+                if (f.today != null) today = f.today
+                if (f.ageGroups.isNotEmpty() && f.facetsAvailable) ageGroups = mergeAgeCounts(ageGroups, f.ageGroups)
+                val picked = FestSchedule.pickDefaultDay(f.days, today, day)
+                if (picked != day) day = picked
+            }
+            .onFailure {
+                // A failed refresh keeps what is on screen; after an age
+                // change the old age's filters are dropped.
+                if (filtersAge != age) filters = null
+            }
+        filtersAge = age
+    }
+
+    // 3. The first page for (age, day). A refresh keeps the rows on screen
+    //    until the new page lands; a new age or day clears them.
+    LaunchedEffect(tournamentId, ageGroupId, day, filtersAge, refreshTick) {
+        val age = ageGroupId ?: return@LaunchedEffect
+        if (filtersAge != age) return@LaunchedEffect
+        val key = age to day
+        if (loadedKey != key) {
+            matches = emptyList()
+            total = 0
+        }
+        loading = true
+        error = null
+        runCatching {
+            api.tournamentMatches(tournamentId, ageGroupId = age, onDate = day, limit = FestSchedule.PAGE_SIZE, offset = 0)
+        }.onSuccess { page ->
+            matches = page.matches
+            total = page.total
+            nextOffset = FestSchedule.PAGE_SIZE
+            loadedKey = key
+        }.onFailure {
+            if (loadedKey != key) error = "Couldn't load matches"
+        }
+        loading = false
+    }
+
+    fun loadMore() {
+        val age = ageGroupId ?: return
+        if (loadingMore) return
+        loadingMore = true
+        scope.launch {
+            runCatching {
+                api.tournamentMatches(tournamentId, ageGroupId = age, onDate = day, limit = FestSchedule.PAGE_SIZE, offset = nextOffset)
+            }.onSuccess { page ->
+                if (loadedKey == (age to day)) {
+                    matches = FestSchedule.appendPage(matches, page.matches)
+                    total = page.total
+                    nextOffset += FestSchedule.PAGE_SIZE
+                }
+            }
+            loadingMore = false
+        }
+    }
+
+    val ageName = ageGroups.firstOrNull { it.id == ageGroupId }?.name
+        ?: fallbackAgeGroups.firstOrNull { it.id == ageGroupId }?.name
+
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to tournaments")
+            }
+            Text(
+                name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { refreshTick++ }, enabled = !loading) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh scores")
+            }
+        }
+
+        // The sticky part: age group and day stay put while the list scrolls.
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AgeGroupSelect(ageGroups, ageGroupId, onSelect = {
+                if (it != ageGroupId) ageGroupId = it
+            })
+            Spacer(Modifier.weight(1f))
+            Text(
+                "Times ${FestSchedule.zoneAbbreviation(zone)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val days = filters?.days
+        if (!days.isNullOrEmpty()) {
+            DayStrip(days, day, today, onSelect = { day = it })
+        }
+        if (loading && matches.isNotEmpty()) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+
+        when {
+            error != null -> Center(error!!)
+            // A new age group's rows are not the old one's: spin, don't show stale.
+            filtersAge != ageGroupId || (matches.isEmpty() && loading) -> Loading()
+            matches.isEmpty() -> Center(emptyText(ageName, day))
+            else -> FestMatchList(
+                matches = matches,
+                byDay = days.isNullOrEmpty(),
+                zone = zone,
+                showing = FestSchedule.showingLabel(matches.size, total),
+                loadingMore = loadingMore,
+                onLoadMore = ::loadMore,
+            )
+        }
+    }
+}
+
+/** The counts the per-age request carries, merged into the full age list. */
+private fun mergeAgeCounts(all: List<FilterAgeGroup>, fresh: List<FilterAgeGroup>): List<FilterAgeGroup> {
+    if (all.isEmpty()) return fresh
+    val byId = fresh.associateBy { it.id }
+    return all.map { byId[it.id] ?: it }
+}
+
+private fun emptyText(ageName: String?, day: String?): String {
+    val who = ageName?.let { "$it " } ?: ""
+    val long = FestSchedule.formatDayLong(day)
+    return if (long.isNotEmpty()) "No ${who}matches on $long." else "No ${who}matches yet."
+}
+
+@Composable
+private fun AgeGroupSelect(ageGroups: List<FilterAgeGroup>, selectedId: Int?, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val selected = ageGroups.firstOrNull { it.id == selectedId }
+    Box {
+        OutlinedButton(onClick = { open = true }, enabled = ageGroups.isNotEmpty()) {
+            Text(selected?.name ?: "Age group")
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ageGroups.forEach { a ->
+                DropdownMenuItem(
+                    // null is "not counted" — no number, never "(0)".
+                    text = { Text(a.matches?.let { n -> "${a.name} ($n)" } ?: a.name) },
+                    onClick = {
+                        open = false
+                        onSelect(a.id)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayStrip(days: List<FilterDay>, selected: String?, today: String?, onSelect: (String) -> Unit) {
+    val state = rememberLazyListState()
+    val index = days.indexOfFirst { it.date == selected }
+    LaunchedEffect(index) { if (index >= 0) state.animateScrollToItem(maxOf(0, index - 1)) }
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val prev = FestSchedule.adjacentDay(days, selected, -1)
+        val next = FestSchedule.adjacentDay(days, selected, 1)
+        IconButton(onClick = { prev?.let(onSelect) }, enabled = prev != null) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous day")
+        }
+        LazyRow(
+            state = state,
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(days, key = { it.date }) { d ->
+                val chip = FestSchedule.dayChip(d.date)
+                val isToday = d.date == today
+                FilterChip(
+                    selected = d.date == selected,
+                    onClick = { onSelect(d.date) },
+                    modifier = Modifier.semantics {
+                        contentDescription = buildString {
+                            append(FestSchedule.formatDayLong(d.date))
+                            if (isToday) append(", today")
+                            d.count?.let { append(", $it matches") }
+                        }
+                    },
+                    label = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                if (isToday) "Today" else chip.weekday,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                            )
+                            Text("${chip.month} ${chip.day}", style = MaterialTheme.typography.labelMedium)
+                            d.count?.let {
+                                Text(
+                                    "$it",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        IconButton(onClick = { next?.let(onSelect) }, enabled = next != null) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day")
+        }
+    }
+}
+
+@Composable
+private fun FestMatchList(
+    matches: List<TournamentMatch>,
+    byDay: Boolean,
+    zone: ZoneId,
+    showing: String?,
+    loadingMore: Boolean,
+    onLoadMore: () -> Unit,
+) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (byDay) {
+            // No day strip (older API, or filters failed): day headers, then slots.
+            FestSchedule.byDay(matches).forEach { (date, dayMatches) ->
+                item(key = "day-$date") {
+                    SlotHeader(FestSchedule.formatDayLong(date).ifEmpty { "Date TBD" }, big = true)
+                }
+                FestSchedule.timeSlots(dayMatches, zone).forEach { slot ->
+                    item(key = "slot-$date-${slot.key}") { SlotHeader(slot.label ?: "Time TBD") }
+                    items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone) }
+                }
+            }
+        } else {
+            FestSchedule.timeSlots(matches, zone).forEach { slot ->
+                item(key = "slot-${slot.key}") { SlotHeader(slot.label ?: "Time TBD") }
+                items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone) }
+            }
+        }
+        if (showing != null) {
+            item(key = "more") {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(showing, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (loadingMore) {
+                        CircularProgressIndicator(Modifier.padding(top = 8.dp))
+                    } else {
+                        TextButton(onClick = onLoadMore) { Text("Load more") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlotHeader(text: String, big: Boolean = false) {
+    Text(
+        text,
+        style = if (big) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = if (big) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+internal fun FestMatchCard(m: TournamentMatch, zone: ZoneId) {
+    val state = FestSchedule.state(m)
+    val hasScore = m.homeScore != null && m.awayScore != null
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SideRow(m.homeTeamClub?.logoUrl, m.homeTeam?.name ?: "TBD", m.homeScore, winner = hasScore && m.homeScore!! > m.awayScore!!)
+                    SideRow(m.awayTeamClub?.logoUrl, m.awayTeam?.name ?: "TBD", m.awayScore, winner = hasScore && m.awayScore!! > m.homeScore!!)
+                }
+                Spacer(Modifier.width(8.dp))
+                StatusBadge(state, m, zone)
+            }
+            val pens = if (m.homePenaltyScore != null && m.awayPenaltyScore != null) {
+                "Pens ${m.homePenaltyScore}–${m.awayPenaltyScore}"
+            } else null
+            val meta = listOfNotNull(FestSchedule.stageLine(m), m.location?.takeIf { it.isNotBlank() }, pens)
+            if (meta.isNotEmpty()) {
+                Text(
+                    meta.joinToString("  ·  "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SideRow(logoUrl: String?, name: String, score: Int?, winner: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TeamCrest(logoUrl, name, size = 22.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            name,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (winner) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (score != null) {
+            Text(
+                "$score",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusBadge(state: FestSchedule.State, m: TournamentMatch, zone: ZoneId) {
+    val (text, live) = when (state) {
+        FestSchedule.State.LIVE -> "LIVE" to true
+        FestSchedule.State.FINAL -> "FT" to false
+        FestSchedule.State.SCHEDULED -> (FestSchedule.formatKickoff(m.scheduledKickoff, zone) ?: "TBD") to false
+        FestSchedule.State.OTHER -> (m.matchStatus ?: "").replaceFirstChar { it.uppercase() } to false
+    }
+    val bg = if (live) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceVariant
+    val fg = if (live) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = fg,
+        modifier = Modifier
+            .background(bg, RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun Center(text: String) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun Loading() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
