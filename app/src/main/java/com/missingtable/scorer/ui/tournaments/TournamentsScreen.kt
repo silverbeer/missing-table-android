@@ -40,28 +40,49 @@ import com.missingtable.scorer.data.api.SeasonDto
 import com.missingtable.scorer.data.api.TournamentDetail
 import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.data.api.TournamentSummary
+import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.Seasons
 import com.missingtable.scorer.domain.TournamentStandings
 
 /**
  * Tournaments tab (SB-324, read-only): list → detail with per-group
  * standings (computed client-side) + matches by group/round. Bracket
- * rendering deliberately deferred.
+ * rendering deliberately deferred. Tournaments over
+ * [FestSchedule.LARGE_THRESHOLD] matches open in [FestView] instead.
  */
 @Composable
 fun TournamentsScreen(container: AppContainer) {
     var selectedId by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Large (Fest-sized) tournaments are paged; the unpaged detail endpoint
+    // would silently lose everything past the 1,000-row cap (SB-1884).
+    var selectedLarge by rememberSaveable { mutableStateOf(false) }
+    var selectedName by rememberSaveable { mutableStateOf("") }
+    var selectedLocation by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedSummary by remember { mutableStateOf<TournamentSummary?>(null) }
 
     val id = selectedId
-    if (id == null) {
-        TournamentList(container) { selectedId = it }
-    } else {
-        TournamentDetailView(container, id) { selectedId = null }
+    when {
+        id == null -> TournamentList(container) { t ->
+            selectedSummary = t
+            selectedName = t.name
+            selectedLocation = t.location
+            selectedLarge = FestSchedule.isLarge(t.matchCount)
+            selectedId = t.id
+        }
+        selectedLarge -> FestView(
+            container = container,
+            tournamentId = id,
+            name = selectedName,
+            location = selectedLocation,
+            fallbackAgeGroups = selectedSummary?.ageGroups.orEmpty(),
+            onBack = { selectedId = null },
+        )
+        else -> TournamentDetailView(container, id) { selectedId = null }
     }
 }
 
 @Composable
-private fun TournamentList(container: AppContainer, onOpen: (Int) -> Unit) {
+private fun TournamentList(container: AppContainer, onOpen: (TournamentSummary) -> Unit) {
     var tournaments by remember { mutableStateOf<List<TournamentSummary>?>(null) }
     var seasons by remember { mutableStateOf<List<SeasonDto>>(emptyList()) }
     var selectedSeasonId by remember { mutableStateOf<Int?>(null) }
@@ -131,13 +152,13 @@ private fun SeasonDropdown(
 }
 
 @Composable
-private fun TournamentCards(tournaments: List<TournamentSummary>, onOpen: (Int) -> Unit) {
+private fun TournamentCards(tournaments: List<TournamentSummary>, onOpen: (TournamentSummary) -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(tournaments, key = { it.id }) { t ->
-            Card(Modifier.fillMaxWidth().clickable { onOpen(t.id) }) {
+            Card(Modifier.fillMaxWidth().clickable { onOpen(t) }) {
                 Column(Modifier.padding(12.dp)) {
                     Text(t.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     val dates = listOfNotNull(t.startDate, t.endDate).distinct().joinToString(" → ")

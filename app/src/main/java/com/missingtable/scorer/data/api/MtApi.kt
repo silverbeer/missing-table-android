@@ -157,6 +157,30 @@ interface MtApi {
     @GET("api/tournaments/{id}")
     suspend fun tournament(@Path("id") tournamentId: Int): TournamentDetail
 
+    /** One page of a large tournament's matches, day → kickoff → id (SB-1884). */
+    @GET("api/tournaments/{id}/matches")
+    suspend fun tournamentMatches(
+        @Path("id") tournamentId: Int,
+        @Query("age_group_id") ageGroupId: Int? = null,
+        @Query("on_date") onDate: String? = null,
+        @Query("group") group: String? = null,
+        @Query("round") round: String? = null,
+        @Query("conference_id") conferenceId: Int? = null,
+        @Query("league") league: String? = null,
+        @Query("team_id") teamId: Int? = null,
+        @Query("stage") stage: String? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("offset") offset: Int? = null,
+    ): TournamentMatchPage
+
+    /** What a large tournament's matches can be filtered by (SB-1884). */
+    @GET("api/tournaments/{id}/filters")
+    suspend fun tournamentFilters(
+        @Path("id") tournamentId: Int,
+        @Query("age_group_id") ageGroupId: Int? = null,
+        @Query("on_date") onDate: String? = null,
+    ): TournamentFilters
+
     @GET("api/teams/{teamId}/roster")
     suspend fun roster(
         @Path("teamId") teamId: Int,
