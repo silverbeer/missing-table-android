@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -20,7 +21,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -28,6 +31,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -55,7 +59,10 @@ import com.missingtable.scorer.data.api.FilterAgeGroup
 import com.missingtable.scorer.data.api.FilterDay
 import com.missingtable.scorer.data.api.TournamentFilters
 import com.missingtable.scorer.data.api.TournamentMatch
+import com.missingtable.scorer.data.api.TournamentTeam
+import com.missingtable.scorer.domain.FestFilters
 import com.missingtable.scorer.domain.FestSchedule
+import com.missingtable.scorer.domain.FestTeams
 import com.missingtable.scorer.ui.common.TeamCrest
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -92,10 +99,17 @@ fun FestView(
     var filters by remember { mutableStateOf<TournamentFilters?>(null) }
     var filtersAge by remember { mutableStateOf<Int?>(null) }
 
+    // League / conference / stage / group on top of age + day (SB-1885).
+    var selection by remember(tournamentId) { mutableStateOf(FestFilters.Selection()) }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    // Team mode (SB-1886): one team's whole schedule, every day, no filters.
+    var team by remember(tournamentId) { mutableStateOf<TournamentTeam?>(null) }
+    var searching by remember { mutableStateOf(false) }
+
     var matches by remember { mutableStateOf<List<TournamentMatch>>(emptyList()) }
     var total by remember { mutableStateOf(0) }
     var nextOffset by remember { mutableStateOf(0) }
-    var loadedKey by remember { mutableStateOf<Pair<Int, String?>?>(null) }
+    var loadedKey by remember { mutableStateOf<PageKey?>(null) }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -143,12 +157,17 @@ fun FestView(
         filtersAge = age
     }
 
-    // 3. The first page for (age, day). A refresh keeps the rows on screen
-    //    until the new page lands; a new age or day clears them.
-    LaunchedEffect(tournamentId, ageGroupId, day, filtersAge, refreshTick) {
-        val age = ageGroupId ?: return@LaunchedEffect
-        if (filtersAge != age) return@LaunchedEffect
-        val key = age to day
+    // 3. The first page for (age, day, selection). A refresh keeps the rows
+    //    on screen until the new page lands; anything else clears them.
+    LaunchedEffect(tournamentId, ageGroupId, day, filtersAge, selection, team, refreshTick) {
+        val picked = team
+        val key = if (picked != null) {
+            PageKey(age = null, day = null, selection = FestFilters.Selection(), teamId = picked.teamId)
+        } else {
+            val age = ageGroupId ?: return@LaunchedEffect
+            if (filtersAge != age) return@LaunchedEffect
+            PageKey(age, day, selection)
+        }
         if (loadedKey != key) {
             matches = emptyList()
             total = 0
@@ -156,7 +175,7 @@ fun FestView(
         loading = true
         error = null
         runCatching {
-            api.tournamentMatches(tournamentId, ageGroupId = age, onDate = day, limit = FestSchedule.PAGE_SIZE, offset = 0)
+            fetchPage(api, tournamentId, key, filters, offset = 0)
         }.onSuccess { page ->
             matches = page.matches
             total = page.total
@@ -169,14 +188,14 @@ fun FestView(
     }
 
     fun loadMore() {
-        val age = ageGroupId ?: return
+        val key = loadedKey ?: return
         if (loadingMore) return
         loadingMore = true
         scope.launch {
             runCatching {
-                api.tournamentMatches(tournamentId, ageGroupId = age, onDate = day, limit = FestSchedule.PAGE_SIZE, offset = nextOffset)
+                fetchPage(api, tournamentId, key, filters, offset = nextOffset)
             }.onSuccess { page ->
-                if (loadedKey == (age to day)) {
+                if (loadedKey == key) {
                     matches = FestSchedule.appendPage(matches, page.matches)
                     total = page.total
                     nextOffset += FestSchedule.PAGE_SIZE
@@ -202,18 +221,55 @@ fun FestView(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            IconButton(onClick = { searching = !searching }) {
+                Icon(Icons.Filled.Search, contentDescription = "Find a club or team")
+            }
             IconButton(onClick = { refreshTick++ }, enabled = !loading) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh scores")
             }
         }
 
+        if (searching) {
+            FestTeamSearch(
+                api = api,
+                tournamentId = tournamentId,
+                onPick = {
+                    team = it
+                    searching = false
+                },
+                onClose = { searching = false },
+            )
+        }
+        val picked = team
+        val days = filters?.days
+        if (picked != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                InputChip(
+                    selected = true,
+                    onClick = { team = null },
+                    avatar = { TeamCrest(picked.logoUrl, picked.name, size = 18.dp) },
+                    label = { Text(FestTeams.chipLabel(picked), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Back to the day view", modifier = Modifier.size(16.dp)) },
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "Times ${FestSchedule.zoneAbbreviation(zone)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
         // The sticky part: age group and day stay put while the list scrolls.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AgeGroupSelect(ageGroups, ageGroupId, onSelect = {
-                if (it != ageGroupId) ageGroupId = it
+                if (it != ageGroupId) {
+                    // A group belongs to its age group; league / conference / stage carry over.
+                    selection = selection.copy(group = null, groupStage = null)
+                    ageGroupId = it
+                }
             })
             Spacer(Modifier.weight(1f))
             Text(
@@ -222,9 +278,20 @@ fun FestView(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        val days = filters?.days
         if (!days.isNullOrEmpty()) {
             DayStrip(days, day, today, onSelect = { day = it })
+        }
+        val f = filters
+        if (f != null) {
+            FestFilterBar(
+                filters = f,
+                selection = selection,
+                allCount = ageGroups.firstOrNull { it.id == ageGroupId }?.matchesOnDate,
+                open = filtersOpen,
+                onToggle = { filtersOpen = !filtersOpen },
+                onChange = { selection = it },
+            )
+        }
         }
         if (loading && matches.isNotEmpty()) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -233,11 +300,15 @@ fun FestView(
         when {
             error != null -> Center(error!!)
             // A new age group's rows are not the old one's: spin, don't show stale.
-            filtersAge != ageGroupId || (matches.isEmpty() && loading) -> Loading()
-            matches.isEmpty() -> Center(emptyText(ageName, day))
+            (picked == null && filtersAge != ageGroupId) || (matches.isEmpty() && loading) -> Loading()
+            matches.isEmpty() && picked != null -> Center("No matches for ${picked.name} yet.")
+            matches.isEmpty() -> EmptyDay(
+                FestFilters.emptyText(ageName, day, selection, filters?.conferences, filters?.stages),
+                onClear = if (selection.isEmpty) null else ({ selection = FestFilters.Selection() }),
+            )
             else -> FestMatchList(
                 matches = matches,
-                byDay = days.isNullOrEmpty(),
+                byDay = picked != null || days.isNullOrEmpty(),
                 zone = zone,
                 showing = FestSchedule.showingLabel(matches.size, total),
                 loadingMore = loadingMore,
@@ -254,10 +325,48 @@ private fun mergeAgeCounts(all: List<FilterAgeGroup>, fresh: List<FilterAgeGroup
     return all.map { byId[it.id] ?: it }
 }
 
-private fun emptyText(ageName: String?, day: String?): String {
-    val who = ageName?.let { "$it " } ?: ""
-    val long = FestSchedule.formatDayLong(day)
-    return if (long.isNotEmpty()) "No ${who}matches on $long." else "No ${who}matches yet."
+/** What one page request asks for; a page answered for another key is dropped. */
+private data class PageKey(
+    val age: Int?,
+    val day: String?,
+    val selection: FestFilters.Selection,
+    val teamId: Int? = null,
+)
+
+private suspend fun fetchPage(
+    api: com.missingtable.scorer.data.api.MtApi,
+    tournamentId: Int,
+    key: PageKey,
+    filters: TournamentFilters?,
+    offset: Int,
+) = if (key.teamId != null) {
+    // A team's whole schedule: every day, every age it plays at.
+    api.tournamentMatches(tournamentId, teamId = key.teamId, limit = FestSchedule.PAGE_SIZE, offset = offset)
+} else api.tournamentMatches(
+    tournamentId,
+    ageGroupId = key.age,
+    onDate = key.day,
+    group = key.selection.group,
+    round = FestFilters.groupRound(filters?.groups, key.selection),
+    conferenceId = key.selection.conferenceId,
+    league = key.selection.league,
+    stage = key.selection.stage,
+    limit = FestSchedule.PAGE_SIZE,
+    offset = offset,
+)
+
+@Composable
+private fun EmptyDay(text: String, onClear: (() -> Unit)?) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (onClear != null) {
+            TextButton(onClick = onClear) { Text("Clear filters") }
+        }
+    }
 }
 
 @Composable

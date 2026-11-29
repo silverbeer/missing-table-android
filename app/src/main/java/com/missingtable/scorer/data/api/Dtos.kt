@@ -583,6 +583,20 @@ data class FilterLeague(
 @Serializable
 data class FilterStage(val key: String, val label: String? = null, val count: Int? = null)
 
+/** One hit of `GET /api/tournaments/{id}/teams?q=` (SB-1886). */
+@Serializable
+data class TournamentTeam(
+    @SerialName("team_id") val teamId: Int,
+    val name: String = "",
+    @SerialName("club_id") val clubId: Int? = null,
+    @SerialName("club_name") val clubName: String? = null,
+    @SerialName("logo_url") val logoUrl: String? = null,
+    @SerialName("age_groups") val ageGroups: List<AgeGroupDto> = emptyList(),
+    /** Null when in no conference or both — or unknown, when `league_known` is false. */
+    val league: String? = null,
+    @SerialName("league_known") val leagueKnown: Boolean = true,
+)
+
 @Serializable
 data class PlayerStatsResponse(
     @SerialName("player_id") val playerId: Int? = null,

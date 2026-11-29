@@ -181,6 +181,14 @@ interface MtApi {
         @Query("on_date") onDate: String? = null,
     ): TournamentFilters
 
+    /** Teams in a tournament whose team or club name contains [q] (SB-1886). */
+    @GET("api/tournaments/{id}/teams")
+    suspend fun tournamentTeams(
+        @Path("id") tournamentId: Int,
+        @Query("q") q: String,
+        @Query("limit") limit: Int? = null,
+    ): List<TournamentTeam>
+
     @GET("api/teams/{teamId}/roster")
     suspend fun roster(
         @Path("teamId") teamId: Int,
