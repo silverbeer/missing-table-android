@@ -185,6 +185,13 @@ object FestSchedule {
         return loaded + page.filter { seen.add(it.id) }
     }
 
+    /**
+     * Whether a list holds more than one age group — a team search across a
+     * club's ages (SB-1889). Matches with no age group don't count either way.
+     */
+    fun mixesAgeGroups(matches: List<TournamentMatch>): Boolean =
+        matches.mapNotNullTo(HashSet()) { it.ageGroup?.id }.size > 1
+
     /** "Showing 200 of 412 matches", or null when everything is shown. */
     fun showingLabel(loaded: Int, total: Int): String? =
         if (loaded < total) "Showing $loaded of $total matches" else null

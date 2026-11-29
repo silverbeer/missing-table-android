@@ -1,5 +1,6 @@
 package com.missingtable.scorer.domain
 
+import com.missingtable.scorer.data.api.AgeGroupDto
 import com.missingtable.scorer.data.api.FilterAgeGroup
 import com.missingtable.scorer.data.api.FilterDay
 import com.missingtable.scorer.data.api.TournamentMatch
@@ -121,6 +122,16 @@ class FestScheduleTest {
     fun `append page drops duplicate ids`() {
         val out = FestSchedule.appendPage(listOf(m(1), m(2)), listOf(m(2), m(3)))
         assertEquals(listOf(1, 2, 3), out.map { it.id })
+    }
+
+    @Test
+    fun `mixed age groups only when two or more ages are listed`() {
+        val u15 = AgeGroupDto(3, "U15")
+        val u16 = AgeGroupDto(4, "U16")
+        assertFalse(FestSchedule.mixesAgeGroups(emptyList()))
+        assertFalse(FestSchedule.mixesAgeGroups(listOf(TournamentMatch(id = 1, ageGroup = u15), TournamentMatch(id = 2, ageGroup = u15))))
+        assertFalse(FestSchedule.mixesAgeGroups(listOf(TournamentMatch(id = 1, ageGroup = u15), TournamentMatch(id = 2))))
+        assertTrue(FestSchedule.mixesAgeGroups(listOf(TournamentMatch(id = 1, ageGroup = u15), TournamentMatch(id = 2, ageGroup = u16))))
     }
 
     @Test
