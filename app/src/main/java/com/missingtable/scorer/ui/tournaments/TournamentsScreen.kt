@@ -51,7 +51,7 @@ import com.missingtable.scorer.domain.TournamentStandings
  * [FestSchedule.LARGE_THRESHOLD] matches open in [FestView] instead.
  */
 @Composable
-fun TournamentsScreen(container: AppContainer) {
+fun TournamentsScreen(container: AppContainer, onOpenMatch: (Int) -> Unit = {}) {
     var selectedId by rememberSaveable { mutableStateOf<Int?>(null) }
     // Large (Fest-sized) tournaments are paged; the unpaged detail endpoint
     // would silently lose everything past the 1,000-row cap (SB-1884).
@@ -76,8 +76,9 @@ fun TournamentsScreen(container: AppContainer) {
             location = selectedLocation,
             fallbackAgeGroups = selectedSummary?.ageGroups.orEmpty(),
             onBack = { selectedId = null },
+            onOpenMatch = onOpenMatch,
         )
-        else -> TournamentDetailView(container, id) { selectedId = null }
+        else -> TournamentDetailView(container, id, onOpenMatch) { selectedId = null }
     }
 }
 
@@ -180,7 +181,12 @@ private fun TournamentCards(tournaments: List<TournamentSummary>, onOpen: (Tourn
 }
 
 @Composable
-private fun TournamentDetailView(container: AppContainer, tournamentId: Int, onBack: () -> Unit) {
+private fun TournamentDetailView(
+    container: AppContainer,
+    tournamentId: Int,
+    onOpenMatch: (Int) -> Unit,
+    onBack: () -> Unit,
+) {
     var detail by remember { mutableStateOf<TournamentDetail?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -230,15 +236,15 @@ private fun TournamentDetailView(container: AppContainer, tournamentId: Int, onB
                                 StandingsTable(TournamentStandings.compute(groupMatches))
                             }
                         }
-                        items(groupMatches, key = { "gm-${it.id}" }) { MatchLine(it) }
+                        items(groupMatches, key = { "gm-${it.id}" }) { MatchLine(it) { onOpenMatch(it.id) } }
                     }
                     byRound.forEach { (round, roundMatches) ->
                         item(key = "round-$round") { SectionTitle(round) }
-                        items(roundMatches, key = { "rm-${it.id}" }) { MatchLine(it) }
+                        items(roundMatches, key = { "rm-${it.id}" }) { MatchLine(it) { onOpenMatch(it.id) } }
                     }
                     if (rest.isNotEmpty()) {
                         item(key = "rest") { SectionTitle("Matches") }
-                        items(rest, key = { "xm-${it.id}" }) { MatchLine(it) }
+                        items(rest, key = { "xm-${it.id}" }) { MatchLine(it) { onOpenMatch(it.id) } }
                     }
                 }
             }
@@ -304,8 +310,9 @@ private fun NumCell(text: String, bold: Boolean = false) {
 }
 
 @Composable
-private fun MatchLine(m: TournamentMatch) {
-    Card(Modifier.fillMaxWidth()) {
+private fun MatchLine(m: TournamentMatch, onClick: () -> Unit) {
+    // Opens the match's detail + preview (SB-1890).
+    Card(Modifier.fillMaxWidth().clickable(onClickLabel = "Open match preview", onClick = onClick)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

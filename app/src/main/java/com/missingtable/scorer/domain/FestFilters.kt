@@ -5,6 +5,7 @@ import com.missingtable.scorer.data.api.FilterGroup
 import com.missingtable.scorer.data.api.FilterLeague
 import com.missingtable.scorer.data.api.FilterStage
 import com.missingtable.scorer.data.api.FilterUnplaced
+import kotlinx.serialization.Serializable
 
 /**
  * League / conference / stage / group narrowing for a large tournament
@@ -29,6 +30,7 @@ object FestFilters {
     private val SIDES = LEAGUE_GROUP_DIVISION.values.toSet()
 
     /** Everything picked on top of age group + day. */
+    @Serializable
     data class Selection(
         val league: String? = null,
         val conferenceId: Int? = null,
@@ -38,7 +40,8 @@ object FestFilters {
         /** The stage of the picked Group option: one key can be an option of two stages. */
         val groupStage: String? = null,
     ) {
-        val isEmpty: Boolean get() = league == null && conferenceId == null && stage == null && group == null
+        val isEmpty: Boolean
+            get() = league == null && conferenceId == null && stage == null && group == null
     }
 
     /** The HD / AD division of a stored group ("HD · A" → HD), when it names one. */

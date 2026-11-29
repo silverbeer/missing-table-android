@@ -138,6 +138,14 @@ class FestFiltersTest {
     }
 
     @Test
+    fun `selection survives a save and restore as json`() {
+        // rememberSaveable keeps it through a trip to the match screen (SB-1890).
+        val s = Selection(league = "Academy", conferenceId = 420, stage = "showcase", group = "Showcase · Group 17", groupStage = "showcase")
+        val json = kotlinx.serialization.json.Json.encodeToString(Selection.serializer(), s)
+        assertEquals(s, kotlinx.serialization.json.Json.decodeFromString(Selection.serializer(), json))
+    }
+
+    @Test
     fun `empty text names the selection`() {
         assertEquals(
             "No U15 Northeast (Academy) matches on Tuesday, December 8.",
