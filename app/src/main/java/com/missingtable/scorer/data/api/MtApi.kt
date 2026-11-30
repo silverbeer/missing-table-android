@@ -60,6 +60,13 @@ interface MtApi {
         @Query("match_type_id") matchTypeId: Int? = null,
     ): MatchPreviewResponse
 
+    /**
+     * Both team dossiers for a tournament match (SB-1897, web SB-1782). 400 for
+     * a match it will not scout (another season); 503 when MT could not read it.
+     */
+    @GET("api/matches/{id}/matchup")
+    suspend fun matchup(@Path("id") matchId: Int): Matchup
+
     @GET("api/matches/{id}/live")
     suspend fun liveState(@Path("id") matchId: Int): LiveMatchState
 

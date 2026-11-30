@@ -172,6 +172,8 @@ fun MatchDetailScreen(
                 ageGroupId = m.ageGroupId,
                 matchTypeId = m.matchTypeId,
                 headToHeadOnly = MatchDetail.previewHeadToHeadOnly(m.matchStatus),
+                matchId = m.id,
+                tournamentId = m.tournamentId,
             )
         }
     }
