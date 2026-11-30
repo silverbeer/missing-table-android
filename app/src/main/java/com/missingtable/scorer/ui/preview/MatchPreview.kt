@@ -36,10 +36,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.AppContainer
 import com.missingtable.scorer.data.api.MatchPreviewResponse
+import com.missingtable.scorer.data.api.Matchup
 import com.missingtable.scorer.data.api.PreviewMatch
 import com.missingtable.scorer.domain.MatchPreviewModel
 import com.missingtable.scorer.domain.MatchPreviewModel.Outcome
 import com.missingtable.scorer.domain.MatchPreviewModel.Tab as PreviewTab
+import com.missingtable.scorer.domain.Scouting
+import retrofit2.HttpException
 
 private val WinGreen = Color(0xFF16A34A)
 
@@ -66,8 +69,40 @@ fun MatchPreviewSection(
     ageGroupId: Int?,
     matchTypeId: Int?,
     headToHeadOnly: Boolean = false,
+    /** With [tournamentId], the Scouting tab leads and is read (SB-1897). */
+    matchId: Int? = null,
+    tournamentId: Int? = null,
     modifier: Modifier = Modifier,
 ) {
+    // ── Scouting: its own read, loading and error, so one never blanks the other.
+    var matchup by remember(matchId) { mutableStateOf<Matchup?>(null) }
+    var matchupLoading by remember(matchId) { mutableStateOf(false) }
+    var matchupError by remember(matchId) { mutableStateOf<String?>(null) }
+    // A 4xx (a past-season match, say) is not a blip: the tab goes, no retry.
+    var matchupRefused by remember(matchId) { mutableStateOf(false) }
+    var matchupAttempt by remember { mutableIntStateOf(0) }
+    val scouting = Scouting.offered(matchId, tournamentId, matchupRefused)
+    // Leads for a tournament match until the user picks another tab.
+    var scoutingSelected by remember(matchId, tournamentId) { mutableStateOf(scouting) }
+
+    LaunchedEffect(matchId, tournamentId, matchupAttempt) {
+        if (matchId == null || tournamentId == null) return@LaunchedEffect
+        matchupLoading = true
+        matchupError = null
+        runCatching { container.api.matchup(matchId) }
+            .onSuccess { matchup = it }
+            .onFailure { e ->
+                matchup = null
+                if (e is HttpException && e.code() in 400..499) {
+                    matchupRefused = true
+                    scoutingSelected = false
+                } else {
+                    matchupError = "The scouting report is unavailable right now."
+                }
+            }
+        matchupLoading = false
+    }
+
     var preview by remember { mutableStateOf<MatchPreviewResponse?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(PreviewTab.FORM) }
@@ -95,6 +130,54 @@ fun MatchPreviewSection(
 
     val data = preview
     val message = error
+    if (scouting) {
+        Column(modifier.fillMaxWidth()) {
+            // Preview tabs join once the preview lands; after kickoff only Head-to-Head.
+            val previewTabs = when {
+                data == null -> emptyList()
+                headToHeadOnly -> MatchPreviewModel.tabs(data).filter { it.tab == PreviewTab.HEAD_TO_HEAD }
+                else -> MatchPreviewModel.tabs(data)
+            }
+            val active = data?.let { MatchPreviewModel.resolveTab(it, selected) }
+                ?.takeIf { a -> previewTabs.any { it.tab == a } }
+                ?: previewTabs.firstOrNull()?.tab
+            val showScouting = scoutingSelected || active == null
+            ScrollableTabRow(
+                selectedTabIndex = if (showScouting) 0 else 1 + previewTabs.indexOfFirst { it.tab == active }.coerceAtLeast(0),
+                edgePadding = 0.dp,
+            ) {
+                Tab(selected = showScouting, onClick = { scoutingSelected = true }, text = { Text("Scouting") })
+                previewTabs.forEach { spec ->
+                    Tab(
+                        selected = !showScouting && spec.tab == active,
+                        onClick = {
+                            scoutingSelected = false
+                            selected = spec.tab
+                        },
+                        text = { Text(spec.count?.let { "${spec.tab.label} ($it)" } ?: spec.tab.label) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (showScouting) {
+                ScoutingPanel(
+                    matchup = matchup,
+                    loading = matchupLoading,
+                    error = matchupError,
+                    homeTeamName = homeTeamName,
+                    awayTeamName = awayTeamName,
+                    onRetry = { matchupAttempt++ },
+                )
+            } else if (data != null && active != null) {
+                when (active) {
+                    PreviewTab.FORM -> FormPanel(data, homeTeamId, homeTeamName, awayTeamId, awayTeamName)
+                    PreviewTab.COMMON -> CommonPanel(data, homeTeamId, homeTeamName, awayTeamId, awayTeamName)
+                    PreviewTab.HEAD_TO_HEAD -> HeadToHeadPanel(data, homeTeamId, homeTeamName, awayTeamName)
+                }
+            }
+        }
+        return
+    }
     Column(modifier.fillMaxWidth()) {
         when {
             message != null -> Column(

@@ -80,6 +80,8 @@ data class MatchSummary(
     // (older backend) means no.
     @SerialName("can_manage") val canManage: Boolean = false,
     @SerialName("match_status") val matchStatus: String? = null,
+    // Set for a tournament match: its preview leads with Scouting (SB-1897).
+    @SerialName("tournament_id") val tournamentId: Int? = null,
 )
 
 /** Club branding carried on a match row (SB-651). */
@@ -735,3 +737,105 @@ data class TestNotificationResponse(
     @SerialName("apns_devices") val apnsDevices: Int = 0,
     @SerialName("fcm_devices") val fcmDevices: Int = 0,
 )
+
+// ── Scouting — GET /api/matches/{id}/matchup (SB-1897, web SB-1782) ─────────
+// Backend: mt_tools/matchup.py MatchupResult + team_dossier.py TeamDossierResult.
+// Every stat is nullable: absent renders "—", never 0.
+
+@Serializable
+data class Matchup(
+    val home: MatchupSide? = null,
+    val away: MatchupSide? = null,
+)
+
+@Serializable
+data class MatchupSide(
+    val dossier: TeamDossier? = null,
+    /** Null: the stat boards could not be read; empty: none placed the team. */
+    val badges: List<ScoutingBadge>? = null,
+    @SerialName("badges_note") val badgesNote: String? = null,
+)
+
+@Serializable
+data class TeamDossier(
+    val team: DossierTeam? = null,
+    @SerialName("age_group") val ageGroup: AgeGroupDto? = null,
+    val context: DossierContext? = null,
+    val conferences: List<ConferenceLine>? = null,
+    /** Null means no counted League/Flex result (flag `no_results`). */
+    val totals: DossierTotals? = null,
+    @SerialName("key_wins") val keyWins: List<KeyWin>? = null,
+    /** Newest first, as the API sends it. */
+    val form: List<FormEntry>? = null,
+    val flags: List<String> = emptyList(),
+    val error: ToolError? = null,
+)
+
+@Serializable
+data class DossierTeam(
+    val id: Int,
+    val name: String = "",
+    @SerialName("club_name") val clubName: String? = null,
+    @SerialName("logo_url") val logoUrl: String? = null,
+    @SerialName("pro_academy") val proAcademy: Boolean = false,
+)
+
+@Serializable
+data class DossierContext(
+    @SerialName("season_age_group") val seasonAgeGroup: AgeGroupDto? = null,
+)
+
+@Serializable
+data class DossierTotals(val played: Int = 0)
+
+@Serializable
+data class DivisionRef(val id: Int, val name: String = "", val league: String? = null)
+
+@Serializable
+data class ConferenceLine(
+    val kind: String = "league",
+    val competition: String? = null,
+    val division: DivisionRef,
+    val league: String? = null,
+    val position: Int? = null,
+    @SerialName("table_size") val tableSize: Int? = null,
+    val wins: Int? = null,
+    val draws: Int? = null,
+    val losses: Int? = null,
+    @SerialName("gf_per_game") val gfPerGame: Double? = null,
+    @SerialName("ga_per_game") val gaPerGame: Double? = null,
+    @SerialName("no_results") val noResults: Boolean = false,
+)
+
+@Serializable
+data class KeyWin(
+    @SerialName("match_id") val matchId: Int,
+    val opponent: TeamRef,
+    @SerialName("opponent_conference") val opponentConference: String? = null,
+    @SerialName("opponent_position") val opponentPosition: Int? = null,
+    @SerialName("opponent_table_size") val opponentTableSize: Int? = null,
+    val score: String = "",
+)
+
+@Serializable
+data class FormEntry(
+    @SerialName("match_id") val matchId: Int,
+    val date: String? = null,
+    val opponent: TeamRef? = null,
+    val score: String? = null,
+    val result: String = "",
+    val forfeit: Boolean = false,
+)
+
+@Serializable
+data class ScoutingBadge(
+    @SerialName("fact_id") val factId: String,
+    val title: String = "",
+    val league: String = "",
+    @SerialName("age_group") val ageGroup: String = "",
+    val rank: Int,
+    val of: Int,
+)
+
+@Serializable
+data class ToolError(val kind: String? = null, val message: String? = null)
