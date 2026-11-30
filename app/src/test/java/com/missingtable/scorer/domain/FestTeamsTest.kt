@@ -38,4 +38,12 @@ class FestTeamsTest {
         assertEquals("IFA U15", FestTeams.chipLabel(ifa.copy(name = "IFA U15")))
         assertEquals("IFA", FestTeams.chipLabel(ifa.copy(ageGroups = emptyList())))
     }
+
+    @Test
+    fun `age options merge search and match ages, youngest first`() {
+        val club = ifa.copy(ageGroups = listOf(AgeGroupDto(5, "U17"), AgeGroupDto(3, "U15"), AgeGroupDto(7, "U19")))
+        val m = com.missingtable.scorer.data.api.TournamentMatch(id = 1, ageGroup = AgeGroupDto(4, "U16"))
+        assertEquals(listOf("U15", "U16", "U17", "U19"), FestTeams.ageOptions(club, listOf(m)).map { it.name })
+        assertEquals(1, FestTeams.ageOptions(ifa, listOf(m.copy(ageGroup = AgeGroupDto(3, "U15")))).size)
+    }
 }

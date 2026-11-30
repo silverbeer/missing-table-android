@@ -2,6 +2,8 @@ package com.missingtable.scorer.ui.tournaments
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,6 +115,8 @@ fun FestView(
     var team by rememberSaveable(tournamentId, stateSaver = jsonSaver<TournamentTeam?>()) {
         mutableStateOf<TournamentTeam?>(null)
     }
+    // Narrows a picked team's schedule to one age (SB-1895); a new team starts on All.
+    var teamAge by rememberSaveable(tournamentId, team?.teamId) { mutableStateOf<Int?>(null) }
     var searching by remember { mutableStateOf(false) }
 
     var matches by remember { mutableStateOf<List<TournamentMatch>>(emptyList()) }
@@ -168,10 +172,10 @@ fun FestView(
 
     // 3. The first page for (age, day, selection). A refresh keeps the rows
     //    on screen until the new page lands; anything else clears them.
-    LaunchedEffect(tournamentId, ageGroupId, day, filtersAge, selection, team, refreshTick) {
+    LaunchedEffect(tournamentId, ageGroupId, day, filtersAge, selection, team, teamAge, refreshTick) {
         val picked = team
         val key = if (picked != null) {
-            PageKey(age = null, day = null, selection = FestFilters.Selection(), teamId = picked.teamId)
+            PageKey(age = teamAge, day = null, selection = FestFilters.Selection(), teamId = picked.teamId)
         } else {
             val age = ageGroupId ?: return@LaunchedEffect
             if (filtersAge != age) return@LaunchedEffect
@@ -267,6 +271,23 @@ fun FestView(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            // Ages seen so far stay offered while one is picked (its page holds only that age).
+            var teamAges by remember(picked.teamId) { mutableStateOf(FestTeams.ageOptions(picked)) }
+            LaunchedEffect(picked.teamId, matches) {
+                val merged = FestTeams.ageOptions(picked.copy(ageGroups = teamAges), matches)
+                if (merged != teamAges) teamAges = merged
+            }
+            if (teamAges.size > 1) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(selected = teamAge == null, onClick = { teamAge = null }, label = { Text("All ages") })
+                    teamAges.forEach { a ->
+                        FilterChip(selected = teamAge == a.id, onClick = { teamAge = a.id }, label = { Text(a.name) })
+                    }
+                }
+            }
         } else {
         // The sticky part: age group and day stay put while the list scrolls.
         Row(
@@ -310,7 +331,9 @@ fun FestView(
             error != null -> Center(error!!)
             // A new age group's rows are not the old one's: spin, don't show stale.
             (picked == null && filtersAge != ageGroupId) || (matches.isEmpty() && loading) -> Loading()
-            matches.isEmpty() && picked != null -> Center("No matches for ${picked.name} yet.")
+            matches.isEmpty() && picked != null -> Center(
+                "No ${FestTeams.ageOptions(picked).firstOrNull { it.id == teamAge }?.name?.let { "$it " } ?: ""}matches for ${picked.name} yet.",
+            )
             matches.isEmpty() -> EmptyDay(
                 FestFilters.emptyText(ageName, day, selection, filters?.conferences, filters?.stages),
                 onClear = if (selection.isEmpty) null else ({ selection = FestFilters.Selection() }),
@@ -359,7 +382,7 @@ private suspend fun fetchPage(
     offset: Int,
 ) = if (key.teamId != null) {
     // A team's whole schedule: every day, every age it plays at.
-    api.tournamentMatches(tournamentId, teamId = key.teamId, limit = FestSchedule.PAGE_SIZE, offset = offset)
+    api.tournamentMatches(tournamentId, ageGroupId = key.age, teamId = key.teamId, limit = FestSchedule.PAGE_SIZE, offset = offset)
 } else api.tournamentMatches(
     tournamentId,
     ageGroupId = key.age,

@@ -1,5 +1,7 @@
 package com.missingtable.scorer.domain
 
+import com.missingtable.scorer.data.api.AgeGroupDto
+import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.data.api.TournamentTeam
 
 /** Team search inside a large tournament (SB-1886), mirroring the web's TournamentTeamSearch. */
@@ -28,4 +30,17 @@ object FestTeams {
         val ages = t.ageGroups.joinToString("/") { it.name }
         return if (ages.isEmpty() || t.name.contains(ages)) t.name else "${t.name} $ages"
     }
+
+    /**
+     * The ages a picked team's schedule can be narrowed to (SB-1895): the
+     * ages search said it plays, plus any seen on its loaded matches, youngest
+     * first. Fewer than two means there is nothing to choose: no chips.
+     */
+    fun ageOptions(t: TournamentTeam, matches: List<TournamentMatch> = emptyList()): List<AgeGroupDto> =
+        (t.ageGroups + matches.mapNotNull { it.ageGroup })
+            .filter { it.name.isNotBlank() }
+            .distinctBy { it.id }
+            .sortedWith(compareBy({ ageNumber(it.name) ?: Int.MAX_VALUE }, { it.name }))
+
+    private fun ageNumber(name: String): Int? = Regex("""\d+""").find(name)?.value?.toIntOrNull()
 }
