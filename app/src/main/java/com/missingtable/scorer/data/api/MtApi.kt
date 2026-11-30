@@ -78,6 +78,14 @@ interface MtApi {
         @Query("match_type") matchType: String? = null,
     ): TableResponse
 
+    /** Cross-conference team stat boards for a league and age (SB-1902, web SB-1785). */
+    @GET("api/leaderboards")
+    suspend fun teamLeaderboards(
+        @Query("age_group") ageGroup: String,
+        @Query("league") league: String = "Homegrown",
+        @Query("limit") limit: Int = 20,
+    ): LeaderboardsResult
+
     @GET("api/leaderboards/goals")
     suspend fun goalsLeaderboard(
         @Query("season_id") seasonId: Int,
