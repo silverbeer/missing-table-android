@@ -31,8 +31,15 @@ appId: com.missingtable.scorer.local
 - extendedWaitUntil:
     visible: '20\d\d-20\d\d|No tournaments this season'
     timeout: 10000
-# Leaders: header when data exists, empty state otherwise
-- tapOn: 'Leaders'
+# Ranking (was Leaders, SB-1902): team boards first, then Top scorers
+- tapOn: 'Ranking'
+- extendedWaitUntil:
+    visible: 'Leaderboards'
+    timeout: 10000
+- extendedWaitUntil:
+    visible: 'matches|No results yet|Leaderboards are unavailable right now.'
+    timeout: 15000
+- tapOn: 'Top scorers'
 - extendedWaitUntil:
     visible: 'Player|No goals yet this season'
     timeout: 10000

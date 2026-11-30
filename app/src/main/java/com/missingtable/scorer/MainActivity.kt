@@ -404,10 +404,10 @@ private fun ForceUpdateScreen(onDownload: () -> Unit) {
 }
 
 private enum class HomeTab(val label: String) {
-    Matches("Matches"), Table("Table"), Tournaments("Cups"), Leaders("Leaders"), Profile("Profile")
+    Matches("Matches"), Table("Table"), Tournaments("Cups"), Ranking("Ranking"), Profile("Profile")
 }
 
-/** Bottom-nav shell (SB-318): Matches | Table | Cups | Leaders | Profile. */
+/** Bottom-nav shell (SB-318): Matches | Table | Cups | Ranking | Profile (Ranking was Leaders: SB-1902). */
 @Composable
 private fun HomeShell(
     container: AppContainer,
@@ -477,7 +477,7 @@ private fun HomeShell(
                                     HomeTab.Matches -> Icons.AutoMirrored.Filled.List
                                     HomeTab.Table -> Icons.Filled.TableChart
                                     HomeTab.Tournaments -> Icons.Filled.EmojiEvents
-                                    HomeTab.Leaders -> Icons.Filled.Leaderboard
+                                    HomeTab.Ranking -> Icons.Filled.Leaderboard
                                     HomeTab.Profile -> Icons.Filled.Person
                                 },
                                 contentDescription = t.label,
@@ -503,7 +503,7 @@ private fun HomeShell(
                 )
                 HomeTab.Table -> TableScreen(container, onOpenTeam = onOpenTeam)
                 HomeTab.Tournaments -> TournamentsScreen(container, onOpenMatch = onOpenMatchId)
-                HomeTab.Leaders -> LeaderboardScreen(container)
+                HomeTab.Ranking -> com.missingtable.scorer.ui.ranking.RankingScreen(container, onOpenTeam = onOpenTeam)
                 HomeTab.Profile -> ProfileScreen(
                     container,
                     onLogout = onLogout,

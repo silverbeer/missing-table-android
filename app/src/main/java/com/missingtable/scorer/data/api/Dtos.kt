@@ -839,3 +839,64 @@ data class ScoutingBadge(
 
 @Serializable
 data class ToolError(val kind: String? = null, val message: String? = null)
+
+// ── Ranking — GET /api/leaderboards (SB-1902, web SB-1785) ──────────────────
+// Backend: mt_tools/leaderboards.py LeaderboardsResult. A stat board, not a
+// ranking: conferences only meet at tournaments.
+
+@Serializable
+data class LeaderboardsResult(
+    val league: String = "",
+    @SerialName("age_group") val ageGroup: AgeGroupDto? = null,
+    val season: SeasonRefDto? = null,
+    val boards: List<StatBoard>? = null,
+    val unranked: List<LeaderRow>? = null,
+    @SerialName("unranked_count") val unrankedCount: Int = 0,
+    val coverage: LeaderboardsCoverage? = null,
+    /** Set when the age group has nothing played: boards come back empty. */
+    val reason: String? = null,
+)
+
+@Serializable
+data class SeasonRefDto(val id: Int, val name: String = "")
+
+@Serializable
+data class StatBoard(
+    val key: String,
+    val title: String = "",
+    /** "per_game" values print with two decimals. */
+    val variant: String? = null,
+    val rows: List<LeaderRow> = emptyList(),
+)
+
+@Serializable
+data class LeaderTeam(
+    val id: Int,
+    val name: String = "",
+    @SerialName("club_name") val clubName: String? = null,
+)
+
+@Serializable
+data class LeaderRow(
+    /** Null in `unranked`: under the minimum matches. */
+    val rank: Int? = null,
+    val team: LeaderTeam,
+    @SerialName("club_id") val clubId: Int? = null,
+    @SerialName("club_logo_url") val clubLogoUrl: String? = null,
+    val conference: String? = null,
+    @SerialName("no_conference") val noConference: Boolean = false,
+    val gp: Int? = null,
+    val w: Int? = null,
+    val d: Int? = null,
+    val l: Int? = null,
+    val value: Double? = null,
+    @SerialName("pro_games") val proGames: Int? = null,
+)
+
+@Serializable
+data class LeaderboardsCoverage(
+    val teams: Int = 0,
+    val conferences: Int = 0,
+    @SerialName("min_gp") val minGp: Int = 6,
+    val note: String = "",
+)
