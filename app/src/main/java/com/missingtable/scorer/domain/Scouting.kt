@@ -85,9 +85,16 @@ object Scouting {
     /** "4-1-2". */
     fun record(line: ConferenceLine): String = "${fmt(line.wins)}-${fmt(line.draws)}-${fmt(line.losses)}"
 
-    /** "GF 2.3 · GA 0.8 per game". */
-    fun perGameLine(line: ConferenceLine): String =
-        "GF ${perGame(line.gfPerGame)} · GA ${perGame(line.gaPerGame)} per game"
+    /** "GF 2.3 · GA 0.8", the tail of the one-line stats row (SB-1963). */
+    fun gfGa(line: ConferenceLine): String = "GF ${perGame(line.gfPerGame)} · GA ${perGame(line.gaPerGame)}"
+
+    /**
+     * "U17 Homegrown Northeast (Pro Player Pathway)" → "Northeast": the age
+     * and league are the viewer's own, so the key win's parenthetical names
+     * only the conference and leaves the opponent's name room (SB-1963).
+     */
+    fun shortConference(name: String?): String? =
+        FestMotd.shortConference((name ?: "").replace(Regex("""^U\d+\s+"""), ""))
 
     /** Up to three key wins, as the web shows them. */
     const val KEY_WINS_SHOWN = 3
@@ -95,7 +102,7 @@ object Scouting {
     /** "(2nd of 12 in Northeast)", or null when the opponent's place is unknown. */
     fun keyWinContext(w: KeyWin): String? {
         val pos = w.opponentPosition ?: return null
-        val where = w.opponentConference?.takeIf { it.isNotBlank() }?.let { " in $it" } ?: ""
+        val where = shortConference(w.opponentConference)?.let { " in $it" } ?: ""
         return "(${ordinal(pos)} of ${fmt(w.opponentTableSize)}$where)"
     }
 
