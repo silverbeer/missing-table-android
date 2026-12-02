@@ -227,9 +227,9 @@ private fun StandingLine(line: ConferenceLine) {
 }
 
 @Composable
-private fun FormStrip(form: List<FormEntry>) {
+internal fun FormStrip(form: List<FormEntry>, showTitle: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        SectionTitle("Last ${form.size}")
+        if (showTitle) SectionTitle("Last ${form.size}")
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.clearAndSetSemantics { Scouting.formLabel(form)?.let { contentDescription = it } },

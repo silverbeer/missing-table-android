@@ -188,6 +188,16 @@ interface MtApi {
         @Query("offset") offset: Int? = null,
     ): TournamentMatchPage
 
+    /**
+     * Match of the Day picks (SB-1950): with [date], that day's picks; without,
+     * every pick in the tournament. No pick is `picks: []`, not a 404.
+     */
+    @GET("api/tournaments/{id}/motd")
+    suspend fun tournamentMotd(
+        @Path("id") tournamentId: Int,
+        @Query("date") date: String? = null,
+    ): TournamentMotdResponse
+
     /** What a large tournament's matches can be filtered by (SB-1884). */
     @GET("api/tournaments/{id}/filters")
     suspend fun tournamentFilters(

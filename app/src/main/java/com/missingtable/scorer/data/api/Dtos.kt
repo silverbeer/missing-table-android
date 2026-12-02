@@ -401,6 +401,30 @@ data class Motw(
     @SerialName("age_group") val ageGroup: String? = null,
 )
 
+// ── Tournament Match of the Day — GET /api/tournaments/{id}/motd (SB-1950) ──
+// One pick per (tournament, day, age group, stage); backend dao/motd_dao.py.
+
+@Serializable
+data class TournamentMotdResponse(
+    val picks: List<TournamentMotd> = emptyList(),
+)
+
+@Serializable
+data class TournamentMotd(
+    @SerialName("match_date") val matchDate: String? = null,
+    @SerialName("age_group_id") val ageGroupId: Int? = null,
+    /** "U16". */
+    @SerialName("age_group") val ageGroup: String? = null,
+    /** Stage key (e.g. `ad_cup`); '' for a match with no round. */
+    val stage: String? = null,
+    /** "AD Cup"; null when the pick's stage is not its match's own. */
+    @SerialName("stage_label") val stageLabel: String? = null,
+    val blurb: String? = null,
+    /** `{text, kind}` objects; kept raw so a bare string never fails the parse. Null = never written. */
+    val reasons: List<JsonElement>? = null,
+    val match: MatchSummary,
+)
+
 // ── Post-match editing (SB-281) ─────────────────────────────────────────────
 // match_minute is REQUIRED (1..130) on the post-match endpoints, unlike live.
 
@@ -805,6 +829,8 @@ data class ConferenceLine(
     @SerialName("gf_per_game") val gfPerGame: Double? = null,
     @SerialName("ga_per_game") val gaPerGame: Double? = null,
     @SerialName("no_results") val noResults: Boolean = false,
+    /** Points per game in this table; the MOTD stats panel shows it (SB-1950). */
+    val ppg: Double? = null,
 )
 
 @Serializable
