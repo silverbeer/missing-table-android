@@ -26,8 +26,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.missingtable.scorer.data.api.KeyWin
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,28 +110,13 @@ private fun DossierCard(side: MatchupSide?, teamName: String) {
         Labels(Scouting.labels(d))
         EmptyNotes(d)
         d.conferences?.takeIf { it.isNotEmpty() }?.let { lines ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { lines.forEach { StandingLine(it) } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { lines.forEach { StandingLine(it) } }
         }
         d.keyWins?.takeIf { it.isNotEmpty() }?.let { wins ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // 4dp on top of the card's 8dp: 12dp before a section title (SB-1963).
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SectionTitle("Key wins")
-                wins.take(Scouting.KEY_WINS_SHOWN).forEach { w ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(w.score, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "v ${w.opponent.name}",
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Scouting.keyWinContext(w)?.let {
-                            Spacer(Modifier.width(4.dp))
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+                wins.take(Scouting.KEY_WINS_SHOWN).forEach { w -> KeyWinRow(w) }
             }
         }
         val form = Scouting.formOldestFirst(d)
@@ -199,9 +188,28 @@ private fun EmptyNotes(d: TeamDossier) {
     }
 }
 
+/**
+ * A key win wraps rather than truncates (the web's flex-wrap): the opponent's
+ * name keeps its room and the table context drops to the next line (SB-1963).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KeyWinRow(w: KeyWin) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(w.score, style = MaterialTheme.typography.bodySmall.tabular(), fontWeight = FontWeight.SemiBold)
+        Text("v ${w.opponent.name}", style = MaterialTheme.typography.bodySmall)
+        Scouting.keyWinContext(w)?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Tabular figures in the app's own font: numbers line up without monospace. */
+private fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+
 @Composable
 private fun StandingLine(line: ConferenceLine) {
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(Scouting.kindLabel(line), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(4.dp))
@@ -216,19 +224,25 @@ private fun StandingLine(line: ConferenceLine) {
         if (line.noResults) {
             Muted("No results yet")
         } else {
+            // One line, as the web has it: "8th of 19 · 3-1-3 · GF 2.3 · GA 2.3".
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
             Text(
-                "${Scouting.position(line)}   ${Scouting.record(line)}",
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
+                buildAnnotatedString {
+                    append("${Scouting.position(line)} · ${Scouting.record(line)}")
+                    withStyle(SpanStyle(color = muted)) { append(" · ${Scouting.gfGa(line)}") }
+                },
+                style = MaterialTheme.typography.bodySmall.tabular(),
             )
-            Muted(Scouting.perGameLine(line))
         }
     }
 }
 
 @Composable
 internal fun FormStrip(form: List<FormEntry>, showTitle: Boolean = true) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+        Modifier.padding(top = if (showTitle) 4.dp else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         if (showTitle) SectionTitle("Last ${form.size}")
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -73,8 +73,8 @@ class ScoutingTest {
         assertEquals("—", Scouting.position(line.copy(position = null)))
         assertEquals("7-2-1", Scouting.record(line))
         assertEquals("—-—-—", Scouting.record(line.copy(wins = null, draws = null, losses = null)))
-        assertEquals("GF 2.3 · GA 0.8 per game", Scouting.perGameLine(line))
-        assertEquals("GF — · GA — per game", Scouting.perGameLine(line.copy(gfPerGame = null, gaPerGame = null)))
+        assertEquals("GF 2.3 · GA 0.8", Scouting.gfGa(line))
+        assertEquals("GF — · GA —", Scouting.gfGa(line.copy(gfPerGame = null, gaPerGame = null)))
     }
 
     @Test
@@ -82,6 +82,12 @@ class ScoutingTest {
         val w = KeyWin(1, TeamRef(5, "Albion"), "Southwest", 2, 14, "3-1")
         assertEquals("(2nd of 14 in Southwest)", Scouting.keyWinContext(w))
         assertNull(Scouting.keyWinContext(w.copy(opponentPosition = null)))
+        // SB-1963: age and league go, so the opponent's name keeps its room.
+        assertEquals(
+            "(6th of 19 in Northeast)",
+            Scouting.keyWinContext(w.copy(opponentPosition = 6, opponentTableSize = 19, opponentConference = "U17 Homegrown Northeast")),
+        )
+        assertEquals("(6th of 19)", Scouting.keyWinContext(w.copy(opponentPosition = 6, opponentTableSize = 19, opponentConference = " ")))
     }
 
     @Test
