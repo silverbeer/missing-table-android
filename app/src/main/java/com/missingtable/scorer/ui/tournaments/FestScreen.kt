@@ -63,8 +63,10 @@ import com.missingtable.scorer.data.api.FilterAgeGroup
 import com.missingtable.scorer.data.api.FilterDay
 import com.missingtable.scorer.data.api.TournamentFilters
 import com.missingtable.scorer.data.api.TournamentMatch
+import com.missingtable.scorer.data.api.TournamentMotd
 import com.missingtable.scorer.data.api.TournamentTeam
 import com.missingtable.scorer.domain.FestFilters
+import com.missingtable.scorer.domain.FestMotd
 import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.FestTeams
 import com.missingtable.scorer.ui.common.TeamCrest
@@ -199,6 +201,26 @@ fun FestView(
         }
         loading = false
     }
+
+    // 4. Match of the Day picks (SB-1950): decoration on top of the schedule,
+    //    so a failure is no banner, never an error. With a day open only that
+    //    day's are asked for; team mode has no day chip and asks for all.
+    var motdPicks by remember(tournamentId) { mutableStateOf<List<TournamentMotd>>(emptyList()) }
+    val motdViewedDay = if (team != null) null else day
+    LaunchedEffect(tournamentId, motdViewedDay, refreshTick) {
+        runCatching { api.tournamentMotd(tournamentId, date = motdViewedDay) }
+            .onSuccess { motdPicks = it.picks }
+    }
+    // The day the banner follows: the open day chip, else the venue's today.
+    val motdDay = motdViewedDay ?: today ?: LocalDate.now(zone).toString()
+    val motdAge = if (team != null) teamAge else ageGroupId
+    val viewedMotds = FestMotd.picksForView(
+        motdPicks,
+        day = motdDay,
+        ageGroupId = motdAge,
+        stage = if (team != null) null else selection.stage,
+    )
+    val motdMatchIds = motdPicks.map { it.match.id }.toSet()
 
     fun loadMore() {
         val key = loadedKey ?: return
@@ -346,6 +368,10 @@ fun FestView(
                 loadingMore = loadingMore,
                 onLoadMore = ::loadMore,
                 onOpenMatch = onOpenMatch,
+                motds = viewedMotds,
+                motdMatchIds = motdMatchIds,
+                motdShowAge = motdAge == null,
+                loadMatchup = { id -> api.matchup(id) },
             )
         }
     }
@@ -499,6 +525,10 @@ private fun FestMatchList(
     loadingMore: Boolean,
     onLoadMore: () -> Unit,
     onOpenMatch: (Int) -> Unit,
+    motds: List<TournamentMotd> = emptyList(),
+    motdMatchIds: Set<Int> = emptySet(),
+    motdShowAge: Boolean = false,
+    loadMatchup: suspend (Int) -> com.missingtable.scorer.data.api.Matchup? = { null },
 ) {
     // A club's schedule can span its age groups (SB-1889): then say which.
     val showAge = FestSchedule.mixesAgeGroups(matches)
@@ -506,6 +536,17 @@ private fun FestMatchList(
         Modifier.fillMaxSize().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // The day's Match of the Day strips scroll with the list, so a stack
+        // of one per stage never pins the first screen (SB-1950).
+        items(motds, key = { "motd-${it.ageGroupId}-${it.stage}-${it.match.id}" }) { pick ->
+            FestMotdBanner(
+                pick = pick,
+                live = matches.firstOrNull { it.id == pick.match.id },
+                showAge = motdShowAge,
+                loadMatchup = loadMatchup,
+                onOpenMatch = onOpenMatch,
+            )
+        }
         if (byDay) {
             // No day strip (older API, or filters failed): day headers, then slots.
             FestSchedule.byDay(matches).forEach { (date, dayMatches) ->
@@ -514,13 +555,13 @@ private fun FestMatchList(
                 }
                 FestSchedule.timeSlots(dayMatches, zone).forEach { slot ->
                     item(key = "slot-$date-${slot.key}") { SlotHeader(slot.label ?: "Time TBD") }
-                    items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge, onClick = { onOpenMatch(it.id) }) }
+                    items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge, isMotd = it.id in motdMatchIds, onClick = { onOpenMatch(it.id) }) }
                 }
             }
         } else {
             FestSchedule.timeSlots(matches, zone).forEach { slot ->
                 item(key = "slot-${slot.key}") { SlotHeader(slot.label ?: "Time TBD") }
-                items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge, onClick = { onOpenMatch(it.id) }) }
+                items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge, isMotd = it.id in motdMatchIds, onClick = { onOpenMatch(it.id) }) }
             }
         }
         if (showing != null) {
@@ -557,6 +598,7 @@ internal fun FestMatchCard(
     m: TournamentMatch,
     zone: ZoneId,
     showAge: Boolean = false,
+    isMotd: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val state = FestSchedule.state(m)
@@ -566,6 +608,15 @@ internal fun FestMatchCard(
     } else Modifier
     Card(Modifier.fillMaxWidth().then(tap)) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            if (isMotd) {
+                Text(
+                    "◆ Match of the Day",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SideRow(m.homeTeamClub?.logoUrl, m.homeTeam?.name ?: "TBD", m.homeScore, winner = hasScore && m.homeScore!! > m.awayScore!!)
