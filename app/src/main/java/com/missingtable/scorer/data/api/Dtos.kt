@@ -538,6 +538,9 @@ data class TournamentSummary(
     @SerialName("logo_url") val logoUrl: String? = null,
     @SerialName("age_groups") val ageGroups: List<AgeGroupDto> = emptyList(),
     @SerialName("match_count") val matchCount: Int = 0,
+    @SerialName("is_active") val isActive: Boolean = true,
+    /** Up to five admin lines, newline-separated; one is shown per launch (SB-1982). */
+    val announcement: String? = null,
 )
 
 @Serializable

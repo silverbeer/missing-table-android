@@ -31,6 +31,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.missingtable.scorer.domain.Announcements
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -420,6 +423,24 @@ private fun HomeShell(
     onLogout: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.Matches) }
+
+    // Cups tab "new announcement" dot (SB-1982, web SB-1797): on while an
+    // active tournament carries text this phone has not seen; opening the
+    // tab marks it seen. A failed fetch is no dot, never an error. `seen`
+    // starts null so the dot never flashes before the store answers.
+    var announcementKeys by remember { mutableStateOf<List<String>>(emptyList()) }
+    val seenAnnouncements by container.uiPrefs.seenAnnouncements.collectAsState(initial = null)
+    LaunchedEffect(Unit) {
+        runCatching { container.api.tournaments() }
+            .onSuccess { announcementKeys = Announcements.currentKeys(it) }
+    }
+    val announcementDot = seenAnnouncements?.let { Announcements.hasUnseen(announcementKeys, it.toSet()) } == true
+    LaunchedEffect(tab, announcementKeys, seenAnnouncements) {
+        val seen = seenAnnouncements ?: return@LaunchedEffect
+        if (tab == HomeTab.Tournaments && Announcements.hasUnseen(announcementKeys, seen.toSet())) {
+            container.uiPrefs.setSeenAnnouncements(Announcements.markSeen(seen, announcementKeys))
+        }
+    }
     var updateAvailable by rememberSaveable { mutableStateOf(false) }
     var forceUpdate by rememberSaveable { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -472,16 +493,27 @@ private fun HomeShell(
                         selected = tab == t,
                         onClick = { tab = t },
                         icon = {
-                            Icon(
-                                when (t) {
-                                    HomeTab.Matches -> Icons.AutoMirrored.Filled.List
-                                    HomeTab.Table -> Icons.Filled.TableChart
-                                    HomeTab.Tournaments -> Icons.Filled.EmojiEvents
-                                    HomeTab.Ranking -> Icons.Filled.Leaderboard
-                                    HomeTab.Profile -> Icons.Filled.Person
+                            androidx.compose.material3.BadgedBox(
+                                badge = {
+                                    if (t == HomeTab.Tournaments && announcementDot) {
+                                        androidx.compose.material3.Badge(
+                                            containerColor = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.semantics { contentDescription = "New announcement" },
+                                        )
+                                    }
                                 },
-                                contentDescription = t.label,
-                            )
+                            ) {
+                                Icon(
+                                    when (t) {
+                                        HomeTab.Matches -> Icons.AutoMirrored.Filled.List
+                                        HomeTab.Table -> Icons.Filled.TableChart
+                                        HomeTab.Tournaments -> Icons.Filled.EmojiEvents
+                                        HomeTab.Ranking -> Icons.Filled.Leaderboard
+                                        HomeTab.Profile -> Icons.Filled.Person
+                                    },
+                                    contentDescription = t.label,
+                                )
+                            }
                         },
                         label = { Text(t.label) },
                     )

@@ -40,6 +40,7 @@ import com.missingtable.scorer.data.api.SeasonDto
 import com.missingtable.scorer.data.api.TournamentDetail
 import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.data.api.TournamentSummary
+import com.missingtable.scorer.domain.Announcements
 import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.Seasons
 import com.missingtable.scorer.domain.TournamentStandings
@@ -75,10 +76,11 @@ fun TournamentsScreen(container: AppContainer, onOpenMatch: (Int) -> Unit = {}) 
             name = selectedName,
             location = selectedLocation,
             fallbackAgeGroups = selectedSummary?.ageGroups.orEmpty(),
+            announcement = Announcements.pick(selectedSummary?.announcement),
             onBack = { selectedId = null },
             onOpenMatch = onOpenMatch,
         )
-        else -> TournamentDetailView(container, id, onOpenMatch) { selectedId = null }
+        else -> TournamentDetailView(container, id, Announcements.pick(selectedSummary?.announcement), onOpenMatch) { selectedId = null }
     }
 }
 
@@ -174,6 +176,7 @@ private fun TournamentCards(tournaments: List<TournamentSummary>, onOpen: (Tourn
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    AnnouncementLine(Announcements.pick(t.announcement), Modifier.padding(top = 8.dp))
                 }
             }
         }
@@ -184,6 +187,7 @@ private fun TournamentCards(tournaments: List<TournamentSummary>, onOpen: (Tourn
 private fun TournamentDetailView(
     container: AppContainer,
     tournamentId: Int,
+    announcement: String?,
     onOpenMatch: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -209,6 +213,7 @@ private fun TournamentDetailView(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        AnnouncementLine(announcement, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
 
         when {
             error != null -> Center(error!!)

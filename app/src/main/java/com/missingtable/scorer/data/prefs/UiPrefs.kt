@@ -190,6 +190,18 @@ class UiPrefs(private val context: Context) : FilterPrefs {
         context.uiDataStore.data.map { it[matchesFiltersOpenKey] }.distinctUntilChanged()
 
     override suspend fun adoptMatchesPanel(open: Boolean) = setMatchesFiltersOpen(open)
+
+    // Tournament announcements seen on this phone (SB-1982): `<id>:<hash>`,
+    // newest last, stored newline-separated so the order survives.
+    private val seenAnnouncementsKey = stringPreferencesKey("seen_announcements")
+
+    val seenAnnouncements: Flow<List<String>> = context.uiDataStore.data.map { prefs ->
+        prefs[seenAnnouncementsKey].orEmpty().split('\n').filter { it.isNotEmpty() }
+    }
+
+    suspend fun setSeenAnnouncements(keys: List<String>) {
+        context.uiDataStore.edit { it[seenAnnouncementsKey] = keys.joinToString("\n") }
+    }
 }
 
 /** What [com.missingtable.scorer.data.sync.FilterMemorySync] needs from UiPrefs — a fake in tests. */
