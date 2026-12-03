@@ -95,6 +95,7 @@ fun FestView(
     name: String,
     location: String?,
     fallbackAgeGroups: List<AgeGroupDto>,
+    announcement: String? = null,
     onBack: () -> Unit,
     onOpenMatch: (Int) -> Unit = {},
 ) {
@@ -273,6 +274,7 @@ fun FestView(
             }
         }
 
+        AnnouncementLine(announcement, Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
         if (searching) {
             FestTeamSearch(
                 api = api,
