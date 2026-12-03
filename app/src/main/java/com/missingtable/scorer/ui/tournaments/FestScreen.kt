@@ -38,6 +38,9 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -123,6 +126,9 @@ fun FestView(
     // Narrows a picked team's schedule to one age (SB-1895); a new team starts on All.
     var teamAge by rememberSaveable(tournamentId, team?.teamId) { mutableStateOf<Int?>(null) }
     var searching by remember { mutableStateOf(false) }
+    // Matches, or conference vs conference (SB-1981): the table is computed
+    // on the server, so it needs none of the paged list.
+    var conferences by rememberSaveable(tournamentId) { mutableStateOf(false) }
 
     var matches by remember { mutableStateOf<List<TournamentMatch>>(emptyList()) }
     var total by remember { mutableStateOf(0) }
@@ -277,6 +283,27 @@ fun FestView(
                 },
                 onClose = { searching = false },
             )
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            listOf(false to "Matches", true to "Conferences").forEachIndexed { i, (value, label) ->
+                SegmentedButton(
+                    selected = conferences == value,
+                    onClick = { conferences = value },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    label = { Text(label) },
+                )
+            }
+        }
+        if (conferences) {
+            ConferenceStandingsView(
+                api = api,
+                tournamentId = tournamentId,
+                ageGroups = ageGroups,
+                initialAgeGroupId = if (team != null) teamAge else ageGroupId,
+                initialLeague = selection.league,
+                myTeamId = team?.teamId,
+            )
+            return@Column
         }
         val picked = team
         val days = filters?.days
