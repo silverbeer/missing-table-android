@@ -3,7 +3,6 @@ package com.missingtable.scorer.ui.tournaments
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
@@ -70,8 +71,10 @@ import com.missingtable.scorer.domain.FestMotd
 import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.FestTeams
 import com.missingtable.scorer.ui.common.TeamCrest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -532,6 +535,14 @@ private fun FestMatchList(
 ) {
     // A club's schedule can span its age groups (SB-1889): then say which.
     val showAge = FestSchedule.mixesAgeGroups(matches)
+    // Ticks once a minute so "In progress" turns into "Awaiting score"
+    // without a refresh (SB-1980).
+    val now by produceState(Instant.now()) {
+        while (true) {
+            delay(60_000)
+            value = Instant.now()
+        }
+    }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -555,13 +566,13 @@ private fun FestMatchList(
                 }
                 FestSchedule.timeSlots(dayMatches, zone).forEach { slot ->
                     item(key = "slot-$date-${slot.key}") { SlotHeader(slot.label ?: "Time TBD") }
-                    items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge, isMotd = it.id in motdMatchIds, onClick = { onOpenMatch(it.id) }) }
+                    items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge, isMotd = it.id in motdMatchIds, now = now, onClick = { onOpenMatch(it.id) }) }
                 }
             }
         } else {
             FestSchedule.timeSlots(matches, zone).forEach { slot ->
                 item(key = "slot-${slot.key}") { SlotHeader(slot.label ?: "Time TBD") }
-                items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge, isMotd = it.id in motdMatchIds, onClick = { onOpenMatch(it.id) }) }
+                items(slot.matches, key = { "m-${it.id}" }) { FestMatchCard(it, zone, showAge, isMotd = it.id in motdMatchIds, now = now, onClick = { onOpenMatch(it.id) }) }
             }
         }
         if (showing != null) {
@@ -599,9 +610,10 @@ internal fun FestMatchCard(
     zone: ZoneId,
     showAge: Boolean = false,
     isMotd: Boolean = false,
+    now: Instant = Instant.now(),
     onClick: (() -> Unit)? = null,
 ) {
-    val state = FestSchedule.state(m)
+    val state = FestSchedule.state(m, now, zone)
     val hasScore = m.homeScore != null && m.awayScore != null
     val tap = if (onClick != null) {
         Modifier.clickable(onClickLabel = "Open match preview", onClick = onClick)
@@ -671,14 +683,21 @@ private fun SideRow(logoUrl: String?, name: String, score: Int?, winner: Boolean
 
 @Composable
 private fun StatusBadge(state: FestSchedule.State, m: TournamentMatch, zone: ZoneId) {
-    val (text, live) = when (state) {
-        FestSchedule.State.LIVE -> "LIVE" to true
-        FestSchedule.State.FINAL -> "FT" to false
-        FestSchedule.State.SCHEDULED -> (FestSchedule.formatKickoff(m.scheduledKickoff, zone) ?: "TBD") to false
-        FestSchedule.State.OTHER -> (m.matchStatus ?: "").replaceFirstChar { it.uppercase() } to false
+    val text = when (state) {
+        FestSchedule.State.LIVE -> "LIVE"
+        FestSchedule.State.FINAL -> "FT"
+        FestSchedule.State.SCHEDULED -> FestSchedule.formatKickoff(m.scheduledKickoff, zone) ?: "TBD"
+        FestSchedule.State.IN_PROGRESS -> "In progress"
+        FestSchedule.State.AWAITING -> "Awaiting score"
+        FestSchedule.State.NOT_REPORTED -> "Not reported"
+        FestSchedule.State.OTHER -> (m.matchStatus ?: "").replaceFirstChar { it.uppercase() }
     }
-    val bg = if (live) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceVariant
-    val fg = if (live) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSurfaceVariant
+    val (bg, fg) = when (state) {
+        FestSchedule.State.LIVE -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.onError
+        // Under way by the clock, not by a scorer: the softer tone, not LIVE red.
+        FestSchedule.State.IN_PROGRESS -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
