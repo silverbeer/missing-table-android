@@ -69,6 +69,7 @@ import com.missingtable.scorer.data.api.TournamentFilters
 import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.data.api.TournamentMotd
 import com.missingtable.scorer.data.api.TournamentTeam
+import com.missingtable.scorer.domain.ClubDay
 import com.missingtable.scorer.domain.FestFilters
 import com.missingtable.scorer.domain.FestMotd
 import com.missingtable.scorer.domain.FestSchedule
@@ -130,6 +131,12 @@ fun FestView(
     // Matches, or conference vs conference (SB-1981): the table is computed
     // on the server, so it needs none of the paged list.
     var conferences by rememberSaveable(tournamentId) { mutableStateOf(false) }
+    // Club Day (SB-1983): one club's day across every age and stage, opened
+    // from a team's schedule. Saveable so Back from a match lands on it.
+    var clubDay by rememberSaveable(tournamentId, stateSaver = jsonSaver<ClubDay.Club?>()) {
+        mutableStateOf<ClubDay.Club?>(null)
+    }
+    var clubDayDate by rememberSaveable(tournamentId) { mutableStateOf<String?>(null) }
 
     var matches by remember { mutableStateOf<List<TournamentMatch>>(emptyList()) }
     var total by remember { mutableStateOf(0) }
@@ -307,6 +314,23 @@ fun FestView(
             )
             return@Column
         }
+        val club = clubDay
+        if (club != null) {
+            ClubDayView(
+                api = api,
+                tournamentId = tournamentId,
+                club = club,
+                day = clubDayDate ?: day ?: today ?: LocalDate.now(zone).toString(),
+                days = filters?.days.orEmpty(),
+                today = today,
+                zone = zone,
+                refreshTick = refreshTick,
+                onDay = { clubDayDate = it },
+                onClose = { clubDay = null },
+                onOpenMatch = onOpenMatch,
+            )
+            return@Column
+        }
         val picked = team
         val days = filters?.days
         if (picked != null) {
@@ -341,6 +365,18 @@ fun FestView(
                         FilterChip(selected = teamAge == a.id, onClick = { teamAge = a.id }, label = { Text(a.name) })
                     }
                 }
+            }
+            // Every team of this club on one day (SB-1983).
+            val clubId = picked.clubId
+            if (clubId != null) {
+                val clubName = picked.clubName?.takeIf { it.isNotBlank() } ?: picked.name
+                TextButton(
+                    onClick = {
+                        clubDayDate = day ?: today
+                        clubDay = ClubDay.Club(clubId, clubName, picked.logoUrl)
+                    },
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                ) { Text("All $clubName teams by day") }
             }
         } else {
         // The sticky part: age group and day stay put while the list scrolls.
@@ -493,7 +529,7 @@ private fun AgeGroupSelect(ageGroups: List<FilterAgeGroup>, selectedId: Int?, on
 }
 
 @Composable
-private fun DayStrip(days: List<FilterDay>, selected: String?, today: String?, onSelect: (String) -> Unit) {
+internal fun DayStrip(days: List<FilterDay>, selected: String?, today: String?, onSelect: (String) -> Unit) {
     val state = rememberLazyListState()
     val index = days.indexOfFirst { it.date == selected }
     LaunchedEffect(index) { if (index >= 0) state.animateScrollToItem(maxOf(0, index - 1)) }

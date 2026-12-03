@@ -183,6 +183,8 @@ interface MtApi {
         @Query("conference_id") conferenceId: Int? = null,
         @Query("league") league: String? = null,
         @Query("team_id") teamId: Int? = null,
+        /** One club's matches, either side, every age (SB-1983, web SB-1953). */
+        @Query("club_id") clubId: Int? = null,
         @Query("stage") stage: String? = null,
         @Query("limit") limit: Int? = null,
         @Query("offset") offset: Int? = null,
