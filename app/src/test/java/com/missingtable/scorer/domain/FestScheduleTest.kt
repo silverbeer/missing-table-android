@@ -176,4 +176,49 @@ class FestScheduleTest {
         assertEquals(FestSchedule.State.SCHEDULED, FestSchedule.state(TournamentMatch(id = 1)))
         assertEquals(FestSchedule.State.OTHER, FestSchedule.state(TournamentMatch(id = 1, matchStatus = "postponed")))
     }
+
+    // ── SB-1980: a stored scheduled/tbd read with kickoff and score ────────
+
+    private val venue = java.time.ZoneId.of("America/Phoenix")
+    private val ko = "2026-12-03T09:00:00-07:00"
+    private fun at(iso: String) = java.time.OffsetDateTime.parse(iso).toInstant()
+    private fun fest(status: String? = "scheduled", home: Int? = null, away: Int? = null, date: String? = "2026-12-03", kickoff: String? = ko) =
+        TournamentMatch(id = 1, matchStatus = status, homeScore = home, awayScore = away, matchDate = date, scheduledKickoff = kickoff)
+
+    @Test
+    fun `before kickoff is scheduled`() {
+        assertEquals(FestSchedule.State.SCHEDULED, FestSchedule.state(fest(), at("2026-12-03T08:59:00-07:00"), venue))
+    }
+
+    @Test
+    fun `kicked off under two hours with no score is in progress`() {
+        assertEquals(FestSchedule.State.IN_PROGRESS, FestSchedule.state(fest(), at("2026-12-03T09:00:00-07:00"), venue))
+        assertEquals(FestSchedule.State.IN_PROGRESS, FestSchedule.state(fest("tbd"), at("2026-12-03T10:59:00-07:00"), venue))
+    }
+
+    @Test
+    fun `two hours on with no score is awaiting score`() {
+        assertEquals(FestSchedule.State.AWAITING, FestSchedule.state(fest(), at("2026-12-03T11:00:00-07:00"), venue))
+        assertEquals(FestSchedule.State.AWAITING, FestSchedule.state(fest(), at("2026-12-03T23:59:00-07:00"), venue))
+    }
+
+    @Test
+    fun `a posted score is final whatever the status`() {
+        assertEquals(FestSchedule.State.FINAL, FestSchedule.state(fest(home = 2, away = 1), at("2026-12-03T08:00:00-07:00"), venue))
+        assertEquals(FestSchedule.State.IN_PROGRESS, FestSchedule.state(fest(home = 2), at("2026-12-03T09:30:00-07:00"), venue))
+    }
+
+    @Test
+    fun `the match day over with no score is not reported, by the venue calendar`() {
+        assertEquals(FestSchedule.State.NOT_REPORTED, FestSchedule.state(fest(), at("2026-12-04T00:01:00-07:00"), venue))
+        // 01:00 UTC on Dec 4 is still Dec 3 in Phoenix.
+        assertEquals(FestSchedule.State.AWAITING, FestSchedule.state(fest(), at("2026-12-04T01:00:00Z"), venue))
+    }
+
+    @Test
+    fun `no kickoff time stays scheduled, other statuses keep their own`() {
+        assertEquals(FestSchedule.State.SCHEDULED, FestSchedule.state(fest(kickoff = null), at("2026-12-03T12:00:00-07:00"), venue))
+        assertEquals(FestSchedule.State.LIVE, FestSchedule.state(fest("live"), at("2026-12-03T12:00:00-07:00"), venue))
+        assertEquals(FestSchedule.State.OTHER, FestSchedule.state(fest("postponed"), at("2026-12-04T12:00:00-07:00"), venue))
+    }
 }

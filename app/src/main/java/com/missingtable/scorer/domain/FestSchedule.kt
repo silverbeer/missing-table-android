@@ -4,6 +4,7 @@ import com.missingtable.scorer.data.api.FilterAgeGroup
 import com.missingtable.scorer.data.api.FilterDay
 import com.missingtable.scorer.data.api.TournamentMatch
 import java.time.Instant
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -200,13 +201,38 @@ object FestSchedule {
 
     private val FINISHED = setOf("completed", "forfeit", "played")
 
-    enum class State { SCHEDULED, LIVE, FINAL, OTHER }
+    /**
+     * A card's state. SCHEDULED, IN_PROGRESS, AWAITING and NOT_REPORTED are
+     * all a stored `scheduled`/`tbd`, read with the kickoff and the score
+     * (web `unresolvedPhase`, SB-1958; android SB-1980). The stored status
+     * is the scraper's and is often stale mid-tournament.
+     */
+    enum class State { SCHEDULED, IN_PROGRESS, AWAITING, NOT_REPORTED, LIVE, FINAL, OTHER }
 
-    fun state(m: TournamentMatch): State = when (m.matchStatus?.lowercase()) {
-        "live", "in_progress" -> State.LIVE
-        in FINISHED -> State.FINAL
-        null, "", "scheduled", "tbd" -> State.SCHEDULED
-        else -> State.OTHER
+    /** How long after kickoff an unscored match stops reading "In progress". */
+    val AWAITING_SCORE_AFTER: Duration = Duration.ofHours(2)
+
+    fun state(m: TournamentMatch, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): State =
+        when (m.matchStatus?.lowercase()) {
+            "live", "in_progress" -> State.LIVE
+            in FINISHED -> State.FINAL
+            null, "", "scheduled", "tbd" -> unresolved(m, now, zone)
+            else -> State.OTHER
+        }
+
+    private fun unresolved(m: TournamentMatch, now: Instant, zone: ZoneId): State {
+        // A posted score is the result, whatever the status says.
+        if (m.homeScore != null && m.awayScore != null) return State.FINAL
+        // The match day is over with no score (SB-889): the calendar day, not
+        // kickoff, so a match two hours late never flips mid-day.
+        val day = m.matchDate?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (day != null && day.isBefore(now.atZone(zone).toLocalDate())) return State.NOT_REPORTED
+        val kickoff = kickoffInstant(m.scheduledKickoff) ?: return State.SCHEDULED
+        return when {
+            now.isBefore(kickoff) -> State.SCHEDULED
+            now.isBefore(kickoff.plus(AWAITING_SCORE_AFTER)) -> State.IN_PROGRESS
+            else -> State.AWAITING
+        }
     }
 
     /** "2–1", "1–1 (4–3 pens)", or null when there is no score pair. */
