@@ -425,6 +425,50 @@ data class TournamentMotd(
     val match: MatchSummary,
 )
 
+// ── Conference vs conference — GET /api/tournaments/{id}/conference-standings (SB-1981, web SB-1971) ──
+// Backend: dao/conference_standings.py. Each row is a conference, treated
+// like a team, from finished matches between two different conferences.
+
+@Serializable
+data class ConferenceStandings(
+    val league: String = "",
+    /** "Homegrown", "Academy", "Pro Player Pathway". */
+    val label: String = "",
+    /** Sorted by ppg on the server. */
+    val conferences: List<ConferenceStandingRow> = emptyList(),
+    val coverage: ConferenceCoverage? = null,
+    /** The conference the asked-for team plays for; null without an age group. */
+    @SerialName("team_conference_id") val teamConferenceId: Int? = null,
+)
+
+@Serializable
+data class ConferenceStandingRow(
+    val id: Int,
+    val name: String = "",
+    val mp: Int = 0,
+    val w: Int = 0,
+    val d: Int = 0,
+    val l: Int = 0,
+    val gf: Int = 0,
+    val ga: Int = 0,
+    val gd: Int = 0,
+    val pts: Int = 0,
+    /** Null with no counted match: no rate, not a rate of zero. */
+    val ppg: Double? = null,
+)
+
+/** The table's denominator: what is counted and why the rest is not. */
+@Serializable
+data class ConferenceCoverage(
+    val counted: Int = 0,
+    val total: Int = 0,
+    @SerialName("same_conference") val sameConference: Int = 0,
+    @SerialName("other_league") val otherLeague: Int = 0,
+    val unplaced: Int = 0,
+    val qualifier: Int = 0,
+    @SerialName("to_play") val toPlay: Int = 0,
+)
+
 // ── Post-match editing (SB-281) ─────────────────────────────────────────────
 // match_minute is REQUIRED (1..130) on the post-match endpoints, unlike live.
 

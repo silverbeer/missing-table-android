@@ -198,6 +198,18 @@ interface MtApi {
         @Query("date") date: String? = null,
     ): TournamentMotdResponse
 
+    /**
+     * Conference vs conference (SB-1981, web SB-1971). [league] is
+     * `homegrown`, `academy` or `ppp`; anything else is a 400.
+     */
+    @GET("api/tournaments/{id}/conference-standings")
+    suspend fun conferenceStandings(
+        @Path("id") tournamentId: Int,
+        @Query("league") league: String,
+        @Query("age_group_id") ageGroupId: Int? = null,
+        @Query("team_id") teamId: Int? = null,
+    ): ConferenceStandings
+
     /** What a large tournament's matches can be filtered by (SB-1884). */
     @GET("api/tournaments/{id}/filters")
     suspend fun tournamentFilters(
