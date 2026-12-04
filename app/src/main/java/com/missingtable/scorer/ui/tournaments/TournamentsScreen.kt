@@ -42,6 +42,7 @@ import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.data.api.TournamentSummary
 import com.missingtable.scorer.domain.Announcements
 import com.missingtable.scorer.domain.FestSchedule
+import com.missingtable.scorer.domain.Rankings
 import com.missingtable.scorer.domain.Seasons
 import com.missingtable.scorer.domain.TournamentStandings
 
@@ -52,7 +53,11 @@ import com.missingtable.scorer.domain.TournamentStandings
  * [FestSchedule.LARGE_THRESHOLD] matches open in [FestView] instead.
  */
 @Composable
-fun TournamentsScreen(container: AppContainer, onOpenMatch: (Int) -> Unit = {}) {
+fun TournamentsScreen(
+    container: AppContainer,
+    onOpenMatch: (Int) -> Unit = {},
+    onOpenRanking: ((Rankings.Preset) -> Unit)? = null,
+) {
     var selectedId by rememberSaveable { mutableStateOf<Int?>(null) }
     // Large (Fest-sized) tournaments are paged; the unpaged detail endpoint
     // would silently lose everything past the 1,000-row cap (SB-1884).
@@ -79,6 +84,7 @@ fun TournamentsScreen(container: AppContainer, onOpenMatch: (Int) -> Unit = {}) 
             announcement = Announcements.pick(selectedSummary?.announcement),
             onBack = { selectedId = null },
             onOpenMatch = onOpenMatch,
+            onOpenRanking = onOpenRanking,
         )
         else -> TournamentDetailView(container, id, Announcements.pick(selectedSummary?.announcement), onOpenMatch) { selectedId = null }
     }

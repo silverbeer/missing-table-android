@@ -423,6 +423,8 @@ private fun HomeShell(
     onLogout: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.Matches) }
+    // A board the Ranking tab should open on, set by a link from another tab (SB-2003).
+    var rankingPreset by remember { mutableStateOf<com.missingtable.scorer.domain.Rankings.Preset?>(null) }
 
     // Cups tab "new announcement" dot (SB-1982, web SB-1797): on while an
     // active tournament carries text this phone has not seen; opening the
@@ -534,8 +536,20 @@ private fun HomeShell(
                     onDownloadUpdate = downloadLatest,
                 )
                 HomeTab.Table -> TableScreen(container, onOpenTeam = onOpenTeam)
-                HomeTab.Tournaments -> TournamentsScreen(container, onOpenMatch = onOpenMatchId)
-                HomeTab.Ranking -> com.missingtable.scorer.ui.ranking.RankingScreen(container, onOpenTeam = onOpenTeam)
+                HomeTab.Tournaments -> TournamentsScreen(
+                    container,
+                    onOpenMatch = onOpenMatchId,
+                    onOpenRanking = { preset ->
+                        rankingPreset = preset
+                        tab = HomeTab.Ranking
+                    },
+                )
+                HomeTab.Ranking -> com.missingtable.scorer.ui.ranking.RankingScreen(
+                    container,
+                    onOpenTeam = onOpenTeam,
+                    preset = rankingPreset,
+                    onPresetUsed = { rankingPreset = null },
+                )
                 HomeTab.Profile -> ProfileScreen(
                     container,
                     onLogout = onLogout,

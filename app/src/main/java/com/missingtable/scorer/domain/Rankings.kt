@@ -15,6 +15,12 @@ object Rankings {
     /** Leaderboards cover a top-level league's conferences; Flex has none of its own. */
     val AGE_GROUPS = listOf("U15", "U16", "U17", "U19")
     const val LEAGUE = "Homegrown"
+
+    /** The leagues the boards are built for (SB-2003): Homegrown first, the default. */
+    val LEAGUES = listOf("Homegrown", "Academy")
+
+    /** Where a link into the Ranking tab opens it: an age group's board in a league. */
+    data class Preset(val ageGroup: String, val league: String)
     const val LIMIT = 20
 
     /** Per-match boards and the two records; totals are left to the CLI. */
