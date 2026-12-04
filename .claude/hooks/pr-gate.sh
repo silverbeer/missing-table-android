@@ -30,11 +30,15 @@ fi
 [ -x ./gradlew ] || exit 0
 
 # ── Toolchain: gradle needs a JDK even to report "tests pass" ────────────────
-# There is no system java on this machine; Android Studio's bundled JBR is the
-# only JDK. Without this the gate reported "unit tests FAILED" when the real
+# There is no system java on this machine, so look for a JDK by path.
+# Without this the gate reported "unit tests FAILED" when the real
 # cause was a missing runtime — a different problem with a different fix.
 if [ -z "${JAVA_HOME:-}" ] || [ ! -x "${JAVA_HOME}/bin/java" ]; then
+  # Homebrew openjdk@17 first: it is what CI's temurin 17 matches, and the
+  # Android Studio JBR is Java 25, which Gradle 8.14 cannot run (SB-2005).
   for candidate in \
+    "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home" \
+    "/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home" \
     "/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
     "$(/usr/libexec/java_home 2>/dev/null)"; do
     if [ -n "$candidate" ] && [ -x "$candidate/bin/java" ]; then
