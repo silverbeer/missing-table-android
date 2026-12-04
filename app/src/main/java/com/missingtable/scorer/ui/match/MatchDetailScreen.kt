@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +45,7 @@ import com.missingtable.scorer.domain.MatchDetail
 import com.missingtable.scorer.domain.MotwCopy
 import com.missingtable.scorer.ui.common.TeamCrest
 import com.missingtable.scorer.ui.preview.MatchPreviewSection
+import com.missingtable.scorer.ui.share.ShareCardSheet
 import com.missingtable.scorer.ui.team.FollowButton
 import com.missingtable.scorer.ui.team.TeamLink
 import com.missingtable.scorer.ui.team.teamSubtitle
@@ -89,6 +91,10 @@ fun MatchDetailScreen(
     }
 
     val m = match
+    var sharing by remember { mutableStateOf(false) }
+    if (sharing && m != null) {
+        ShareCardSheet(container, m, onDismiss = { sharing = false })
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -96,6 +102,14 @@ fun MatchDetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    // The web's Instagram cards, drawn on the server (SB-2009).
+                    if (m != null) {
+                        IconButton(onClick = { sharing = true }) {
+                            Icon(Icons.Filled.Share, contentDescription = "Share to Instagram")
+                        }
                     }
                 },
             )

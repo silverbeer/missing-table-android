@@ -194,6 +194,18 @@ interface MtApi {
      * Match of the Day picks (SB-1950): with [date], that day's picks; without,
      * every pick in the tournament. No pick is `picks: []`, not a 404.
      */
+    /**
+     * One of the web's Instagram share cards for this match, drawn on the
+     * server, as a PNG (SB-2008/SB-2009). 422 with a reason when the card
+     * isn't offered for the match; 503 when the renderer is down.
+     */
+    @GET("api/matches/{id}/share-card")
+    suspend fun shareCard(
+        @Path("id") matchId: Int,
+        @Query("template") template: String,
+        @Query("side") side: String? = null,
+    ): okhttp3.ResponseBody
+
     @GET("api/tournaments/{id}/motd")
     suspend fun tournamentMotd(
         @Path("id") tournamentId: Int,
