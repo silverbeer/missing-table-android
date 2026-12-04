@@ -64,33 +64,52 @@ import com.missingtable.scorer.ui.team.TeamLink
  * bottom-bar tab so the bar stays at five — six crowds a phone.
  */
 @Composable
-fun RankingScreen(container: AppContainer, onOpenTeam: (TeamLink) -> Unit) {
+fun RankingScreen(
+    container: AppContainer,
+    onOpenTeam: (TeamLink) -> Unit,
+    // A link from elsewhere (the Fest MOTD banner, SB-2003): open this board, once.
+    preset: Rankings.Preset? = null,
+    onPresetUsed: () -> Unit = {},
+) {
     var view by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(preset) { if (preset != null) view = 0 }
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = view) {
             Tab(selected = view == 0, onClick = { view = 0 }, text = { Text("Leaderboards", maxLines = 1) })
             Tab(selected = view == 1, onClick = { view = 1 }, text = { Text("Top scorers", maxLines = 1) })
         }
         when (view) {
-            0 -> LeaderboardsPanel(container, onOpenTeam)
+            0 -> LeaderboardsPanel(container, onOpenTeam, preset, onPresetUsed)
             else -> Box(Modifier.padding(top = 8.dp)) { LeaderboardScreen(container) }
         }
     }
 }
 
 @Composable
-private fun LeaderboardsPanel(container: AppContainer, onOpenTeam: (TeamLink) -> Unit) {
+private fun LeaderboardsPanel(
+    container: AppContainer,
+    onOpenTeam: (TeamLink) -> Unit,
+    preset: Rankings.Preset?,
+    onPresetUsed: () -> Unit,
+) {
     var age by rememberSaveable { mutableStateOf(Rankings.AGE_GROUPS.first()) }
+    var league by rememberSaveable { mutableStateOf(Rankings.LEAGUE) }
+    LaunchedEffect(preset) {
+        val p = preset ?: return@LaunchedEffect
+        age = p.ageGroup
+        league = p.league
+        onPresetUsed()
+    }
     var boardKey by rememberSaveable { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<LeaderboardsResult?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(age, attempt) {
+    LaunchedEffect(age, league, attempt) {
         loading = true
         error = null
-        runCatching { container.api.teamLeaderboards(ageGroup = age, league = Rankings.LEAGUE, limit = Rankings.LIMIT) }
+        runCatching { container.api.teamLeaderboards(ageGroup = age, league = league, limit = Rankings.LIMIT) }
             .onSuccess { result = it }
             .onFailure {
                 result = null
@@ -118,12 +137,10 @@ private fun LeaderboardsPanel(container: AppContainer, onOpenTeam: (TeamLink) ->
                 Rankings.AGE_GROUPS.forEach { a ->
                     FilterChip(selected = a == age, onClick = { age = a }, label = { Text(a) })
                 }
-                Text(
-                    Rankings.LEAGUE,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
+                // Homegrown or Academy (SB-2003): the MOTD link can open either.
+                Rankings.LEAGUES.forEach { l ->
+                    FilterChip(selected = l == league, onClick = { league = l }, label = { Text(l) })
+                }
             }
         }
         when {

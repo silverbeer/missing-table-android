@@ -82,6 +82,9 @@ data class MatchSummary(
     @SerialName("match_status") val matchStatus: String? = null,
     // Set for a tournament match: its preview leads with Scouting (SB-1897).
     @SerialName("tournament_id") val tournamentId: Int? = null,
+    // Each team's own league; the MOTD ranking link picks its board from them (SB-2003).
+    @SerialName("home_team_league_name") val homeTeamLeagueName: String? = null,
+    @SerialName("away_team_league_name") val awayTeamLeagueName: String? = null,
 )
 
 /** Club branding carried on a match row (SB-651). */

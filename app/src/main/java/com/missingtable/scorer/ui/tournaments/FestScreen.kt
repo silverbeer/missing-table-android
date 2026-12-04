@@ -74,6 +74,7 @@ import com.missingtable.scorer.domain.FestFilters
 import com.missingtable.scorer.domain.FestMotd
 import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.FestTeams
+import com.missingtable.scorer.domain.Rankings
 import com.missingtable.scorer.ui.common.TeamCrest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -99,6 +100,7 @@ fun FestView(
     announcement: String? = null,
     onBack: () -> Unit,
     onOpenMatch: (Int) -> Unit = {},
+    onOpenRanking: ((Rankings.Preset) -> Unit)? = null,
 ) {
     val api = container.api
     val zone = remember(location) { FestSchedule.venueZone(location) ?: ZoneId.systemDefault() }
@@ -440,6 +442,7 @@ fun FestView(
                 motdMatchIds = motdMatchIds,
                 motdShowAge = motdAge == null,
                 loadMatchup = { id -> api.matchup(id) },
+                onOpenRanking = onOpenRanking,
             )
         }
     }
@@ -597,6 +600,7 @@ private fun FestMatchList(
     motdMatchIds: Set<Int> = emptySet(),
     motdShowAge: Boolean = false,
     loadMatchup: suspend (Int) -> com.missingtable.scorer.data.api.Matchup? = { null },
+    onOpenRanking: ((Rankings.Preset) -> Unit)? = null,
 ) {
     // A club's schedule can span its age groups (SB-1889): then say which.
     val showAge = FestSchedule.mixesAgeGroups(matches)
@@ -621,6 +625,7 @@ private fun FestMatchList(
                 showAge = motdShowAge,
                 loadMatchup = loadMatchup,
                 onOpenMatch = onOpenMatch,
+                onOpenRanking = onOpenRanking,
             )
         }
         if (byDay) {

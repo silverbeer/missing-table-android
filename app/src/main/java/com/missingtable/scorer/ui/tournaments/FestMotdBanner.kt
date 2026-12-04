@@ -37,6 +37,7 @@ import com.missingtable.scorer.data.api.Matchup
 import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.data.api.TournamentMotd
 import com.missingtable.scorer.domain.FestMotd
+import com.missingtable.scorer.domain.Rankings
 import com.missingtable.scorer.ui.common.TeamCrest
 import com.missingtable.scorer.ui.preview.FormStrip
 
@@ -59,6 +60,7 @@ internal fun FestMotdBanner(
     showAge: Boolean,
     loadMatchup: suspend (Int) -> Matchup?,
     onOpenMatch: (Int) -> Unit,
+    onOpenRanking: ((Rankings.Preset) -> Unit)? = null,
 ) {
     val match = pick.match
     var expanded by rememberSaveable(match.id) { mutableStateOf(false) }
@@ -190,6 +192,21 @@ internal fun FestMotdBanner(
                                 TapeColumn(homeName, tape.home, end = false, modifier = Modifier.weight(1f))
                                 TapeColumn(awayName, tape.away, end = true, modifier = Modifier.weight(1f))
                             }
+                        }
+
+                        // The cross-conference leaders for this age (web SB-1933).
+                        val preset = FestMotd.rankingPreset(pick)
+                        if (preset != null && onOpenRanking != null) {
+                            Text(
+                                "See the cross-conference leaders →",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = accent,
+                                modifier = Modifier
+                                    .padding(top = 10.dp)
+                                    .clickable(role = Role.Button) { onOpenRanking(preset) }
+                                    .padding(vertical = 4.dp),
+                            )
                         }
 
                         if (reasons.isNotEmpty()) {

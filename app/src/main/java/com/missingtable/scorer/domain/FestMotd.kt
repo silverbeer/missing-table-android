@@ -191,6 +191,24 @@ object FestMotd {
         }
     }
 
+    /**
+     * The cross-conference leaders link (web SB-1933): the pick's age group
+     * on the teams' own league when they agree, else Homegrown — the league
+     * the boards are built for. Null when the age has no board, so the link
+     * never opens on a chip that isn't there.
+     */
+    fun rankingPreset(pick: TournamentMotd): Rankings.Preset? {
+        val age = (pick.ageGroup ?: pick.match.ageGroupName)?.trim()
+        if (age.isNullOrEmpty() || age !in Rankings.AGE_GROUPS) return null
+        val home = pick.match.homeTeamLeagueName?.takeIf { it.isNotBlank() }
+        val away = pick.match.awayTeamLeagueName?.takeIf { it.isNotBlank() }
+        val league = when {
+            home != null && away != null -> if (home == away) home else Rankings.LEAGUE
+            else -> home ?: away ?: Rankings.LEAGUE
+        }
+        return Rankings.Preset(age, league.takeIf { it in Rankings.LEAGUES } ?: Rankings.LEAGUE)
+    }
+
     /** "9th of 20 · Northeast"; "9th · Northeast" with no table size. */
     fun rankLine(side: TapeSide): String? {
         val pos = side.position ?: return null

@@ -167,6 +167,27 @@ class FestMotdTest {
         assertNull(FestMotd.tapeHeadline(t(1, null)))
     }
 
+    // ── ranking link (SB-2003) ─────────────────────────────────────────────
+
+    private fun leaguePick(age: String?, home: String?, away: String?) = TournamentMotd(
+        matchDate = "2026-12-03",
+        ageGroup = age,
+        match = match(1).copy(homeTeamLeagueName = home, awayTeamLeagueName = away),
+    )
+
+    @Test fun `ranking link uses the teams' league when they agree, else Homegrown`() {
+        assertEquals(Rankings.Preset("U17", "Academy"), FestMotd.rankingPreset(leaguePick("U17", "Academy", "Academy")))
+        assertEquals(Rankings.Preset("U17", "Homegrown"), FestMotd.rankingPreset(leaguePick("U17", "Academy", "Homegrown")))
+        assertEquals(Rankings.Preset("U16", "Academy"), FestMotd.rankingPreset(leaguePick("U16", "Academy", null)))
+        assertEquals(Rankings.Preset("U15", "Homegrown"), FestMotd.rankingPreset(leaguePick("U15", null, null)))
+    }
+
+    @Test fun `no ranking link without a board for the age, unknown league falls back`() {
+        assertNull(FestMotd.rankingPreset(leaguePick("U13", "Homegrown", "Homegrown")))
+        assertNull(FestMotd.rankingPreset(leaguePick(null, "Homegrown", "Homegrown")))
+        assertEquals(Rankings.Preset("U19", "Homegrown"), FestMotd.rankingPreset(leaguePick("U19", "Flex", "Flex")))
+    }
+
     // ── decode ──────────────────────────────────────────────────────────────
 
     @Test fun `decodes the endpoint's shape, null reasons and extra fields`() {
