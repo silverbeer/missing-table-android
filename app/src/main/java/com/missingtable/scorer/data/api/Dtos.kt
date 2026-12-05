@@ -149,7 +149,23 @@ data class LiveMatchState(
     // recentEvents is the last 50 including chat, so early subs fall out of it.
     // Null when the backend predates it or couldn't read them.
     @SerialName("pitch_events") val pitchEvents: List<MatchEvent>? = null,
+    // Live Instagram Stories switch (SB-2022, backend SB-2021). Null on an
+    // older backend: treat that as not available.
+    @SerialName("instagram_stories") val instagramStories: InstagramStoriesState? = null,
 )
+
+/**
+ * Per-match Live Instagram Stories switch (SB-2021). [available] is true only
+ * for the account allowed to post; every match starts with [enabled] false.
+ */
+@Serializable
+data class InstagramStoriesState(
+    val available: Boolean = false,
+    val enabled: Boolean = false,
+)
+
+@Serializable
+data class InstagramStoriesRequest(val enabled: Boolean)
 
 @Serializable
 data class RosterResponse(
