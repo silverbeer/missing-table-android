@@ -387,6 +387,7 @@ fun FestView(
                 api = api,
                 tournamentId = tournamentId,
                 subject = InstagramDay.Subject.Team(picked.teamId, teamAge ?: teamAges.singleOrNull()?.id),
+                matches = matches,
                 zone = zone,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )

@@ -74,6 +74,24 @@ class InstagramDayApiTest {
     }
 
     @Test
+    fun `GET reads the anchor when the backend sends it`() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"available": true, "stories": [{"template": "club-day-story", "label": "Club day"}], "last_posted_at": null, "anchor": {"match_id": 77, "side": "away"}}"""
+            )
+        )
+        val info = get(InstagramDay.Subject.Club(5, "2026-12-05"))
+        assertEquals(InstagramDayAnchor(77, "away"), info.anchor)
+    }
+
+    @Test
+    fun `preview fetches the share card the server posts from`() = runBlocking {
+        server.enqueue(MockResponse().setBody("png"))
+        api.shareCard(77, "club-day-story", "away").use { it.bytes() }
+        assertEquals("/api/matches/77/share-card?template=club-day-story&side=away", taken().path)
+    }
+
+    @Test
     fun `team GET asks by team and age group`() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"available": false, "stories": [], "last_posted_at": null}"""))
         get(InstagramDay.Subject.Team(12, 3))

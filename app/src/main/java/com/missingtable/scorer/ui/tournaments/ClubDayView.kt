@@ -118,6 +118,7 @@ internal fun ClubDayView(
             api = api,
             tournamentId = tournamentId,
             subject = InstagramDay.Subject.Club(club.id, day),
+            matches = matches.orEmpty(),
             zone = zone,
             modifier = Modifier.padding(horizontal = 12.dp),
         )

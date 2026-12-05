@@ -176,6 +176,15 @@ data class InstagramDayInfo(
     val available: Boolean = false,
     val stories: List<InstagramDayStory> = emptyList(),
     @SerialName("last_posted_at") val lastPostedAt: String? = null,
+    // The match and side the server draws the cards from (SB-2026), so a
+    // preview is the Story that posts. Null on a backend that predates it.
+    val anchor: InstagramDayAnchor? = null,
+)
+
+@Serializable
+data class InstagramDayAnchor(
+    @SerialName("match_id") val matchId: Int,
+    val side: String = "home",
 )
 
 @Serializable

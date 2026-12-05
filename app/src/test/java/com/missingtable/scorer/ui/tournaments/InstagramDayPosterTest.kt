@@ -1,17 +1,26 @@
 package com.missingtable.scorer.ui.tournaments
 
+import com.missingtable.scorer.data.api.InstagramDayAnchor
 import com.missingtable.scorer.data.api.InstagramDayInfo
 import com.missingtable.scorer.data.api.InstagramDayPosted
 import com.missingtable.scorer.data.api.InstagramDayResult
 import com.missingtable.scorer.data.api.InstagramDayStory
+import com.missingtable.scorer.data.api.AgeGroupDto
+import com.missingtable.scorer.data.api.TeamClub
+import com.missingtable.scorer.data.api.TeamRef
+import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.data.db.PendingAction
 import com.missingtable.scorer.domain.InstagramDay
 import com.missingtable.scorer.domain.InstagramDay.Subject
+import com.missingtable.scorer.ui.tournaments.InstagramDayPoster.Outcome
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -22,7 +31,7 @@ import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
 
-/** SB-2023: "Post to Instagram" for a club's or team's Fest day. */
+/** SB-2023 / SB-2027: "Post to Instagram" for a club's or team's Fest day. */
 class InstagramDayPosterTest {
 
     private val zone = ZoneId.of("America/New_York")
@@ -31,14 +40,21 @@ class InstagramDayPosterTest {
     private val club = Subject.Club(clubId = 5, date = "2026-12-05")
     private val team = Subject.Team(teamId = 12, ageGroupId = 3)
 
-    private val clubInfo = InstagramDayInfo(
+    private val teamInfo = InstagramDayInfo(
         available = true,
-        stories = listOf(InstagramDayStory("club-day-story", "Club day")),
+        stories = listOf(
+            InstagramDayStory("fest-schedule-story", "Team schedule"),
+            InstagramDayStory("fest-conference-story", "Conference table"),
+        ),
     )
 
     private class Fake(
         var info: () -> InstagramDayInfo,
-        var result: () -> InstagramDayResult = { InstagramDayResult(listOf(InstagramDayPosted("club-day-story", "m1"))) },
+        var result: () -> InstagramDayResult = {
+            InstagramDayResult(
+                listOf(InstagramDayPosted("fest-schedule-story", "m1"), InstagramDayPosted("fest-conference-story", "m2"))
+            )
+        },
     ) {
         val gets = mutableListOf<Subject>()
         val posts = mutableListOf<Subject>()
@@ -47,7 +63,6 @@ class InstagramDayPosterTest {
     private fun poster(f: Fake) = InstagramDayPoster(
         get = { f.gets += it; f.info() },
         post = { f.posts += it; f.result() },
-        zone = zone,
         now = { at },
     )
 
@@ -58,9 +73,9 @@ class InstagramDayPosterTest {
 
     @Test
     fun `shown when available`() = runBlocking {
-        val p = poster(Fake({ clubInfo }))
-        p.load(club)
-        assertEquals(clubInfo, p.ui.value.info)
+        val p = poster(Fake({ teamInfo }))
+        p.load(team)
+        assertEquals(teamInfo, p.ui.value.info)
     }
 
     @Test
@@ -86,7 +101,7 @@ class InstagramDayPosterTest {
 
     @Test
     fun `re-asks when the subject changes, and hides until it answers`() = runBlocking {
-        val f = Fake({ clubInfo })
+        val f = Fake({ teamInfo })
         val p = poster(f)
         p.load(club)
         f.info = { InstagramDayInfo(available = false) }
@@ -98,94 +113,139 @@ class InstagramDayPosterTest {
     // ── Confirm before posting ───────────────────────────────────────────────
 
     @Test
-    fun `nothing posts until confirmed`() = runBlocking {
-        val f = Fake({ clubInfo })
+    fun `nothing posts until confirmed in the sheet`() = runBlocking {
+        val f = Fake({ teamInfo })
         val p = poster(f)
-        p.load(club)
+        p.load(team)
         p.confirm()
         assertTrue(f.posts.isEmpty())
         p.ask()
-        assertTrue(p.ui.value.confirming)
+        assertTrue(p.ui.value.sheetOpen)
         assertTrue(f.posts.isEmpty())
-        p.cancel()
+        p.close()
         p.confirm()
         assertTrue(f.posts.isEmpty())
     }
 
     @Test
-    fun `confirm posts the subject once`() = runBlocking {
-        val f = Fake({ clubInfo })
+    fun `the sheet stays open while posting and cannot be closed`() = runBlocking {
+        val gate = CompletableDeferred<InstagramDayResult>()
+        val p = InstagramDayPoster(get = { teamInfo }, post = { gate.await() }, now = { at })
+        p.load(team)
+        p.ask()
+        val call = async { p.confirm() }
+        yield()
+        assertTrue(p.ui.value.posting)
+        p.close()
+        assertTrue(p.ui.value.sheetOpen)
+        gate.complete(InstagramDayResult(listOf(InstagramDayPosted("fest-schedule-story", "m1"))))
+        call.await()
+        assertFalse(p.ui.value.posting)
+        assertTrue(p.ui.value.sheetOpen)
+    }
+
+    @Test
+    fun `one confirm posts once`() = runBlocking {
+        val f = Fake({ teamInfo })
         val p = poster(f)
         p.load(team)
         p.ask()
         p.confirm()
+        p.confirm()
         assertEquals(listOf<Subject>(team), f.posts)
-        assertFalse(p.ui.value.confirming)
-        assertFalse(p.ui.value.posting)
     }
 
-    // ── What it says afterwards ──────────────────────────────────────────────
+    // ── The outcome, shown in the sheet until Done ───────────────────────────
 
     private suspend fun posted(f: Fake): InstagramDayPoster.Ui {
         val p = poster(f)
-        p.load(club)
+        p.load(team)
         p.ask()
         p.confirm()
         return p.ui.value
     }
 
     @Test
-    fun `success says when`() = runBlocking {
-        val ui = posted(Fake({ clubInfo }))
-        assertEquals("Posted at 9:41", ui.message)
-        assertEquals("Last posted 9:41", InstagramDay.lastPosted(ui.info?.lastPostedAt, zone))
+    fun `success lists each Story posted and says when`() = runBlocking {
+        val ui = posted(Fake({ teamInfo }))
+        val outcome = ui.outcome as Outcome.Posted
+        assertEquals(listOf("Team schedule", "Conference table"), outcome.posted)
+        assertFalse(outcome.incomplete)
+        assertEquals("Posted to @getmissingtable at 9:41", InstagramDay.postedTitle(outcome.at, zone))
+        assertTrue(ui.sheetOpen)
+        assertEquals("Posted 9:41 · Post again", InstagramDay.buttonLabel(ui.info?.lastPostedAt, zone))
     }
 
     @Test
-    fun `incomplete says how many posted`() = runBlocking {
-        val two = InstagramDayResult(
-            listOf(InstagramDayPosted("a", "1"), InstagramDayPosted("b", "2")),
-            incomplete = true,
-        )
-        assertEquals("Posted 2 Stories; the rest did not post.", posted(Fake({ clubInfo }, { two })).message)
-        val one = InstagramDayResult(listOf(InstagramDayPosted("a", "1")), incomplete = true)
-        assertEquals("Posted 1 Story; the rest did not post.", posted(Fake({ clubInfo }, { one })).message)
+    fun `Done closes the sheet and clears the outcome`() = runBlocking {
+        val f = Fake({ teamInfo })
+        val p = poster(f)
+        p.load(team)
+        p.ask()
+        p.confirm()
+        p.close()
+        assertFalse(p.ui.value.sheetOpen)
+        assertNull(p.ui.value.outcome)
+    }
+
+    @Test
+    fun `incomplete names what posted`() = runBlocking {
+        val one = InstagramDayResult(listOf(InstagramDayPosted("fest-schedule-story", "m1")), incomplete = true)
+        val outcome = posted(Fake({ teamInfo }, { one })).outcome as Outcome.Posted
+        assertTrue(outcome.incomplete)
+        assertEquals(listOf("Team schedule"), outcome.posted)
+        assertEquals("Posted 1 Story; the rest did not post.", InstagramDay.incompleteTitle(outcome.posted.size))
+        assertEquals("Posted 2 Stories; the rest did not post.", InstagramDay.incompleteTitle(2))
     }
 
     @Test
     fun `an error shows the server's detail as-is`() = runBlocking {
         listOf(403, 404, 409, 429, 502, 503).forEach { code ->
             val detail = "Detail for $code"
-            val ui = posted(Fake({ clubInfo }, { throw http(code, """{"detail": "$detail"}""") }))
-            assertEquals(detail, ui.message)
+            val ui = posted(Fake({ teamInfo }, { throw http(code, """{"detail": "$detail"}""") }))
+            assertEquals(Outcome.Failed(detail), ui.outcome)
             assertFalse(ui.posting)
+            assertNull(ui.info?.lastPostedAt)
         }
     }
 
     @Test
     fun `an error with no detail gets a short generic line`() = runBlocking {
-        val ui = posted(Fake({ clubInfo }, { throw http(500, "oops") }))
-        assertEquals("Couldn't post to Instagram. Try again.", ui.message)
+        val ui = posted(Fake({ teamInfo }, { throw http(500, "oops") }))
+        assertEquals(Outcome.Failed("Couldn't post to Instagram. Try again."), ui.outcome)
+    }
+
+    @Test
+    fun `a 200 that posted nothing is not a success`() = runBlocking {
+        val ui = posted(Fake({ teamInfo }, { InstagramDayResult(emptyList()) }))
+        assertTrue(ui.outcome is Outcome.Failed)
     }
 
     @Test
     fun `offline fails once and is not retried`() = runBlocking {
-        val f = Fake({ clubInfo }, { throw IOException("offline") })
+        val f = Fake({ teamInfo }, { throw IOException("offline") })
         val ui = posted(f)
-        assertEquals(InstagramDay.OFFLINE, ui.message)
+        assertEquals(Outcome.Failed(InstagramDay.OFFLINE), ui.outcome)
         assertEquals(1, f.posts.size)
     }
 
     @Test
     fun `a timeout warns it may have posted`() = runBlocking {
-        val ui = posted(Fake({ clubInfo }, { throw SocketTimeoutException() }))
-        assertEquals(InstagramDay.TIMED_OUT, ui.message)
+        val ui = posted(Fake({ teamInfo }, { throw SocketTimeoutException() }))
+        assertEquals(Outcome.Failed(InstagramDay.TIMED_OUT, mayHavePosted = true), ui.outcome)
     }
 
     @Test
     fun `the offline queue has no action type for it`() {
         val names = PendingAction.ActionType.entries.map { it.name.lowercase() }
         assertTrue(names.none { "instagram" in it || "day" in it })
+    }
+
+    @Test
+    fun `post button names the count and that it is public`() {
+        assertEquals("Post 2 Stories publicly", InstagramDay.postLabel(2))
+        assertEquals("Post 1 Story publicly", InstagramDay.postLabel(1))
+        assertEquals("Post to Instagram", InstagramDay.buttonLabel(null, zone))
     }
 
     // ── Club vs team ─────────────────────────────────────────────────────────
@@ -202,5 +262,57 @@ class InstagramDayPosterTest {
         assertEquals(3, t.ageGroupId)
         assertNull(t.clubId)
         assertNull(t.date)
+    }
+
+    // ── Preview anchor ───────────────────────────────────────────────────────
+
+    private fun match(
+        id: Int,
+        home: Int,
+        away: Int,
+        homeClub: Int? = null,
+        awayClub: Int? = null,
+        age: Int = 3,
+        date: String = "2026-12-05",
+    ) = TournamentMatch(
+        id = id,
+        matchDate = date,
+        ageGroup = AgeGroupDto(age),
+        homeTeam = TeamRef(home),
+        awayTeam = TeamRef(away),
+        homeTeamClub = homeClub?.let { TeamClub(id = it) },
+        awayTeamClub = awayClub?.let { TeamClub(id = it) },
+    )
+
+    @Test
+    fun `the server's anchor wins over the rows on screen`() {
+        val info = teamInfo.copy(anchor = InstagramDayAnchor(99, "away"))
+        val rows = listOf(match(1, home = 12, away = 40))
+        assertEquals(InstagramDayAnchor(99, "away"), InstagramDay.anchor(info, team, rows))
+    }
+
+    @Test
+    fun `without one, a club's anchor is its first match that day, on its side`() {
+        val rows = listOf(
+            match(1, home = 20, away = 21, homeClub = 7, awayClub = 8, date = "2026-12-04"),
+            match(2, home = 30, away = 31, homeClub = 8, awayClub = 5),
+            match(3, home = 32, away = 33, homeClub = 5, awayClub = 8),
+        )
+        assertEquals(InstagramDayAnchor(2, "away"), InstagramDay.anchor(teamInfo, club, rows))
+    }
+
+    @Test
+    fun `without one, a team's anchor is its first match at the age, on its side`() {
+        val rows = listOf(
+            match(1, home = 12, away = 40, age = 4),
+            match(2, home = 41, away = 12, age = 3),
+        )
+        assertEquals(InstagramDayAnchor(2, "away"), InstagramDay.anchor(teamInfo, team, rows))
+        assertEquals(InstagramDayAnchor(1, "home"), InstagramDay.anchor(teamInfo, team.copy(ageGroupId = null), rows))
+    }
+
+    @Test
+    fun `no match on screen means no preview`() {
+        assertNull(InstagramDay.anchor(teamInfo, club, emptyList()))
     }
 }

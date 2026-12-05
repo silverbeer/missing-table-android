@@ -1,36 +1,60 @@
 package com.missingtable.scorer.ui.tournaments
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.missingtable.scorer.data.api.InstagramDayAnchor
 import com.missingtable.scorer.data.api.InstagramDayInfo
 import com.missingtable.scorer.data.api.InstagramDayResult
+import com.missingtable.scorer.data.api.InstagramDayStory
 import com.missingtable.scorer.data.api.MtApi
+import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.domain.InstagramDay
 import com.missingtable.scorer.domain.ShareCards
+import com.missingtable.scorer.ui.theme.StatusColors
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.time.Instant
@@ -43,24 +67,34 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
 /**
- * The Fest screen's "Post to Instagram" (SB-2023). Online only: [post] goes
- * straight to the server and never through the offline SyncEngine, and a
- * failure is shown, not retried. Separate from the live-scoring Stories
- * switch (SB-2022).
+ * The Fest screen's "Post to Instagram" (SB-2023, SB-2027). Online only:
+ * [post] goes straight to the server and never through the offline
+ * SyncEngine, and a failure is shown, not retried. Separate from the
+ * live-scoring Stories switch (SB-2022).
+ *
+ * The sheet runs the whole post: preview, posting, then the outcome. It
+ * stays open until the person closes it, so a post is never a silent one.
  */
 class InstagramDayPoster(
     private val get: suspend (InstagramDay.Subject) -> InstagramDayInfo,
     private val post: suspend (InstagramDay.Subject) -> InstagramDayResult,
-    private val zone: ZoneId,
     private val now: () -> Instant = Instant::now,
 ) {
+    /** What happened to the last post. */
+    sealed interface Outcome {
+        /** Instagram took [posted] (labels, in order); [incomplete] when some did not. */
+        data class Posted(val at: Instant, val posted: List<String>, val incomplete: Boolean) : Outcome
+
+        /** Nothing posted, or no answer: [mayHavePosted] after a timeout. */
+        data class Failed(val message: String, val mayHavePosted: Boolean = false) : Outcome
+    }
+
     data class Ui(
         /** What would post; null hides the button. */
         val info: InstagramDayInfo? = null,
-        val confirming: Boolean = false,
+        val sheetOpen: Boolean = false,
         val posting: Boolean = false,
-        /** The last post's outcome, shown under the button. */
-        val message: String? = null,
+        val outcome: Outcome? = null,
     )
 
     private val _ui = MutableStateFlow(Ui())
@@ -83,50 +117,66 @@ class InstagramDayPoster(
         }
         // The day, club, team or age changed while this was in flight.
         if (s != subject) return
-        _ui.update { it.copy(info = info, confirming = it.confirming && info != null) }
+        _ui.update { it.copy(info = info, sheetOpen = it.sheetOpen && info != null) }
     }
 
-    /** Open the confirm sheet. Nothing posts until [confirm]. */
+    /** Open the sheet on the preview. Nothing posts until [confirm]. */
     fun ask() {
-        _ui.update { if (it.info != null && !it.posting) it.copy(confirming = true) else it }
+        _ui.update { if (it.info != null && !it.posting) it.copy(sheetOpen = true, outcome = null) else it }
     }
 
-    fun cancel() {
-        _ui.update { it.copy(confirming = false) }
+    /** Cancel or Done. Not while posting: the result must be seen. */
+    fun close() {
+        _ui.update { if (it.posting) it else it.copy(sheetOpen = false, outcome = null) }
     }
 
-    /** Post, after the person confirmed. */
+    /** Post, after the person confirmed in the sheet. */
     suspend fun confirm() {
         val s = subject ?: return
         val start = _ui.value
-        if (!start.confirming || start.posting || start.info == null) return
-        _ui.update { it.copy(confirming = false, posting = true, message = null) }
-        val message = try {
+        val info = start.info ?: return
+        if (!start.sheetOpen || start.posting || start.outcome != null) return
+        _ui.update { it.copy(posting = true) }
+        val outcome: Outcome = try {
             val result = post(s)
-            if (s == subject && result.posted.isNotEmpty()) {
-                _ui.update { u -> u.copy(info = u.info?.copy(lastPostedAt = now().toString())) }
+            if (result.posted.isEmpty()) {
+                Outcome.Failed(InstagramDay.failure(null))
+            } else {
+                Outcome.Posted(now(), labels(info.stories, result), result.incomplete)
             }
-            InstagramDay.success(result, now(), zone)
         } catch (e: CancellationException) {
+            _ui.update { it.copy(posting = false) }
             throw e
         } catch (e: HttpException) {
-            InstagramDay.failure(ShareCards.reason(e.response()?.errorBody()?.string()))
+            Outcome.Failed(InstagramDay.failure(ShareCards.reason(e.response()?.errorBody()?.string())))
         } catch (e: InterruptedIOException) {
-            InstagramDay.TIMED_OUT
+            Outcome.Failed(InstagramDay.TIMED_OUT, mayHavePosted = true)
         } catch (e: IOException) {
-            InstagramDay.OFFLINE
+            Outcome.Failed(InstagramDay.OFFLINE)
         } catch (e: Exception) {
-            InstagramDay.failure(null)
-        } finally {
-            _ui.update { it.copy(posting = false) }
+            Outcome.Failed(InstagramDay.failure(null))
         }
-        if (s == subject) _ui.update { it.copy(message = message) }
+        if (s != subject) {
+            _ui.update { it.copy(posting = false) }
+            return
+        }
+        _ui.update { u ->
+            u.copy(
+                posting = false,
+                outcome = outcome,
+                info = if (outcome is Outcome.Posted) u.info?.copy(lastPostedAt = outcome.at.toString()) else u.info,
+            )
+        }
     }
+
+    private fun labels(stories: List<InstagramDayStory>, result: InstagramDayResult): List<String> =
+        result.posted.map { p -> stories.firstOrNull { it.template == p.template }?.label ?: p.template }
 }
 
 /**
  * "Post to Instagram" for [subject], shown only when the server says this
- * viewer may post it. Re-asks whenever the subject changes.
+ * viewer may post it. Re-asks whenever the subject changes. [matches] are
+ * the rows on screen, for the preview's anchor when the server sends none.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -134,17 +184,17 @@ internal fun InstagramDayButton(
     api: MtApi,
     tournamentId: Int,
     subject: InstagramDay.Subject,
+    matches: List<TournamentMatch>,
     zone: ZoneId,
     modifier: Modifier = Modifier,
 ) {
-    val poster = remember(tournamentId, zone) {
+    val poster = remember(tournamentId) {
         InstagramDayPoster(
             get = { s ->
                 val r = InstagramDay.request(s)
                 api.instagramDay(tournamentId, r.clubId, r.date, r.teamId, r.ageGroupId)
             },
             post = { s -> api.postInstagramDay(tournamentId, InstagramDay.request(s)) },
-            zone = zone,
         )
     }
     val scope = rememberCoroutineScope()
@@ -152,46 +202,193 @@ internal fun InstagramDayButton(
     LaunchedEffect(poster, subject) { poster.load(subject) }
 
     val info = ui.info ?: return
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = poster::ask, enabled = !ui.posting) {
-                if (ui.posting) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Posting…")
-                } else {
-                    Text("Post to Instagram")
-                }
-            }
-        }
-        ui.message?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-            )
+    OutlinedButton(onClick = poster::ask, enabled = !ui.posting, modifier = modifier) {
+        if (ui.posting) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+            Text("Posting…")
+        } else {
+            Text(InstagramDay.buttonLabel(info.lastPostedAt, zone))
         }
     }
 
-    if (ui.confirming) {
-        ModalBottomSheet(onDismissRequest = poster::cancel) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text("Post to Instagram", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(InstagramDay.CONFIRM_LEAD)
-                info.stories.forEachIndexed { i, story -> Text("${i + 1}. ${story.label}") }
-                InstagramDay.lastPosted(info.lastPostedAt, zone)?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = poster::cancel) { Text("Cancel") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = { scope.launch { poster.confirm() } }) { Text("Post") }
-                }
+    if (!ui.sheetOpen) return
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        // Posting can't be swiped away: the outcome must be seen.
+        confirmValueChange = { !poster.ui.value.posting },
+    )
+    ModalBottomSheet(onDismissRequest = poster::close, sheetState = sheetState) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when (val outcome = ui.outcome) {
+                null -> PreviewAndPost(
+                    api = api,
+                    info = info,
+                    anchor = InstagramDay.anchor(info, subject, matches),
+                    posting = ui.posting,
+                    zone = zone,
+                    onCancel = poster::close,
+                    onPost = { scope.launch { poster.confirm() } },
+                )
+                else -> OutcomeView(outcome, total = info.stories.size, zone = zone, onDone = poster::close)
             }
         }
+    }
+}
+
+@Composable
+private fun PreviewAndPost(
+    api: MtApi,
+    info: InstagramDayInfo,
+    anchor: InstagramDayAnchor?,
+    posting: Boolean,
+    zone: ZoneId,
+    onCancel: () -> Unit,
+    onPost: () -> Unit,
+) {
+    val n = info.stories.size
+    Text("Post to Instagram", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text("Posts publicly to ${InstagramDay.ACCOUNT} Stories.")
+    InstagramDay.clock(info.lastPostedAt, zone)?.let {
+        Text("Last posted $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    val pager = rememberPagerState(pageCount = { n })
+    // Drawn cards by template, kept while the sheet is open.
+    val cards = remember(anchor) { mutableStateMapOf<String, ByteArray>() }
+    HorizontalPager(pager, modifier = Modifier.fillMaxWidth().height(420.dp)) { page ->
+        val story = info.stories[page]
+        StoryPreview(api, anchor, story, cards)
+    }
+    Text(
+        "${pager.currentPage + 1} of $n · ${info.stories.getOrNull(pager.currentPage)?.label.orEmpty()}",
+        style = MaterialTheme.typography.labelLarge,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+
+    if (posting) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(
+            InstagramDay.postingLabel(n) + " This takes up to 30 seconds.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = onCancel, enabled = !posting) { Text("Cancel") }
+        Spacer(Modifier.width(8.dp))
+        Button(onClick = onPost, enabled = !posting) { Text(InstagramDay.postLabel(n)) }
+    }
+}
+
+/** One Story as the server will draw it: the same share-card call it posts from. */
+@Composable
+private fun StoryPreview(
+    api: MtApi,
+    anchor: InstagramDayAnchor?,
+    story: InstagramDayStory,
+    cards: MutableMap<String, ByteArray>,
+) {
+    var attempt by remember(story.template) { mutableIntStateOf(0) }
+    var error by remember(story.template, anchor) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    LaunchedEffect(anchor, story.template, attempt) {
+        if (anchor == null || cards.containsKey(story.template)) return@LaunchedEffect
+        error = null
+        try {
+            cards[story.template] = api.shareCard(anchor.matchId, story.template, anchor.side).use { it.bytes() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = "Couldn't draw this preview."
+        }
+    }
+    val png = cards[story.template]
+    val bitmap = remember(png) { png?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    Box(Modifier.fillMaxWidth().height(420.dp), contentAlignment = Alignment.Center) {
+        when {
+            bitmap != null -> Image(
+                bitmap,
+                contentDescription = "${story.label} Story",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().height(420.dp),
+            )
+            anchor == null -> Text(
+                "No preview for ${story.label}.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(error.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { attempt++ }) { Text("Try again") }
+            }
+            else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator()
+                Text(
+                    "Drawing ${story.label}…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OutcomeView(
+    outcome: InstagramDayPoster.Outcome,
+    total: Int,
+    zone: ZoneId,
+    onDone: () -> Unit,
+) {
+    val uri = LocalUriHandler.current
+    val (icon, tint, title) = when (outcome) {
+        is InstagramDayPoster.Outcome.Posted -> if (outcome.incomplete) {
+            Triple(Icons.Filled.WarningAmber, MaterialTheme.colorScheme.error, InstagramDay.incompleteTitle(outcome.posted.size))
+        } else {
+            Triple(Icons.Filled.CheckCircle, StatusColors.online, InstagramDay.postedTitle(outcome.at, zone))
+        }
+        is InstagramDayPoster.Outcome.Failed -> Triple(
+            if (outcome.mayHavePosted) Icons.Filled.WarningAmber else Icons.Filled.ErrorOutline,
+            MaterialTheme.colorScheme.error,
+            outcome.message,
+        )
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(56.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+    if (outcome is InstagramDayPoster.Outcome.Posted) {
+        outcome.posted.forEach { label ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = "Posted", tint = StatusColors.online, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(label)
+            }
+        }
+        if (outcome.incomplete) {
+            Text(
+                "${total - outcome.posted.size} did not post. Post again in 10 minutes to retry the day.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    val showView = outcome is InstagramDayPoster.Outcome.Posted ||
+        (outcome as? InstagramDayPoster.Outcome.Failed)?.mayHavePosted == true
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+        if (showView) {
+            TextButton(onClick = { runCatching { uri.openUri(InstagramDay.STORIES_URL) } }) { Text("View on Instagram") }
+            Spacer(Modifier.width(8.dp))
+        }
+        Button(onClick = onDone) { Text("Done") }
     }
 }
