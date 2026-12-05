@@ -167,6 +167,44 @@ data class InstagramStoriesState(
 @Serializable
 data class InstagramStoriesRequest(val enabled: Boolean)
 
+/**
+ * Whether this viewer may post a club's or team's Fest day to Instagram
+ * Stories, and what would post (SB-2023, backend SB-2019).
+ */
+@Serializable
+data class InstagramDayInfo(
+    val available: Boolean = false,
+    val stories: List<InstagramDayStory> = emptyList(),
+    @SerialName("last_posted_at") val lastPostedAt: String? = null,
+)
+
+@Serializable
+data class InstagramDayStory(
+    val template: String = "",
+    val label: String = "",
+)
+
+/** Exactly one of a club's day (club + date) or a team (team + age group). */
+@Serializable
+data class InstagramDayRequest(
+    @SerialName("club_id") val clubId: Int? = null,
+    val date: String? = null,
+    @SerialName("team_id") val teamId: Int? = null,
+    @SerialName("age_group_id") val ageGroupId: Int? = null,
+)
+
+@Serializable
+data class InstagramDayResult(
+    val posted: List<InstagramDayPosted> = emptyList(),
+    val incomplete: Boolean = false,
+)
+
+@Serializable
+data class InstagramDayPosted(
+    val template: String = "",
+    @SerialName("media_id") val mediaId: String? = null,
+)
+
 @Serializable
 data class RosterResponse(
     val roster: List<RosterPlayer> = emptyList(),

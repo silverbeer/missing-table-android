@@ -39,6 +39,7 @@ import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.domain.ClubDay
 import com.missingtable.scorer.domain.FestSchedule
+import com.missingtable.scorer.domain.InstagramDay
 import com.missingtable.scorer.ui.common.TeamCrest
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -112,6 +113,14 @@ internal fun ClubDayView(
             )
         }
         if (days.isNotEmpty()) DayStrip(days, day, today, onSelect = onDay)
+        // Admins post this club's day to Stories (SB-2023); hidden for everyone else.
+        InstagramDayButton(
+            api = api,
+            tournamentId = tournamentId,
+            subject = InstagramDay.Subject.Club(club.id, day),
+            zone = zone,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
         if (loading && matches != null) LinearProgressIndicator(Modifier.fillMaxWidth())
 
         val ms = matches

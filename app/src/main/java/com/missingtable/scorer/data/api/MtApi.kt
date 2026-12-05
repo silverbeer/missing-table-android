@@ -191,6 +191,33 @@ interface MtApi {
     ): TournamentMatchPage
 
     /**
+     * Whether this viewer may post a club's day ([clubId] + [date]) or a team
+     * ([teamId] + [ageGroupId]) to Instagram Stories, and what would post
+     * (SB-2023, backend SB-2019). 404 on an older backend.
+     */
+    @GET("api/tournaments/{id}/instagram-day")
+    suspend fun instagramDay(
+        @Path("id") tournamentId: Int,
+        @Query("club_id") clubId: Int? = null,
+        @Query("date") date: String? = null,
+        @Query("team_id") teamId: Int? = null,
+        @Query("age_group_id") ageGroupId: Int? = null,
+    ): InstagramDayInfo
+
+    /**
+     * Post that day to Instagram Stories. Online only, never queued. The
+     * server draws and posts every card, which takes 10–30 s, so this call
+     * reads for longer than the rest. Errors carry a plain `detail`: 403,
+     * 404, 409 (posted in the last 10 min), 429, 502, 503.
+     */
+    @retrofit2.http.Headers("${ReadTimeout.HEADER}: 60")
+    @POST("api/tournaments/{id}/instagram-day")
+    suspend fun postInstagramDay(
+        @Path("id") tournamentId: Int,
+        @Body body: InstagramDayRequest,
+    ): InstagramDayResult
+
+    /**
      * Match of the Day picks (SB-1950): with [date], that day's picks; without,
      * every pick in the tournament. No pick is `picks: []`, not a 404.
      */

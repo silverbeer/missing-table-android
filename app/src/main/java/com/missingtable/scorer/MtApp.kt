@@ -10,6 +10,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.missingtable.scorer.data.api.AuthInterceptor
 import com.missingtable.scorer.data.api.MtApi
+import com.missingtable.scorer.data.api.ReadTimeout
 import com.missingtable.scorer.data.api.TokenAuthenticator
 import com.missingtable.scorer.data.auth.TokenStore
 import com.missingtable.scorer.data.db.MtDatabase
@@ -49,6 +50,7 @@ class AppContainer(app: Application) {
     }
 
     private val client = OkHttpClient.Builder()
+        .addInterceptor(ReadTimeout)
         .addInterceptor(AuthInterceptor(tokenStore))
         .authenticator(TokenAuthenticator(BuildConfig.BASE_URL, tokenStore))
         .apply {
