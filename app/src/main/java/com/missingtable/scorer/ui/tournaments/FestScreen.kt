@@ -69,6 +69,7 @@ import com.missingtable.scorer.data.api.TournamentFilters
 import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.data.api.TournamentMotd
 import com.missingtable.scorer.data.api.TournamentTeam
+import com.missingtable.scorer.domain.InstagramDay
 import com.missingtable.scorer.domain.ClubDay
 import com.missingtable.scorer.domain.FestFilters
 import com.missingtable.scorer.domain.FestMotd
@@ -380,6 +381,15 @@ fun FestView(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 ) { Text("All $clubName teams by day") }
             }
+            // Admins post this team's schedule and conference table (SB-2023),
+            // at the age shown: the picked chip, else the team's only age.
+            InstagramDayButton(
+                api = api,
+                tournamentId = tournamentId,
+                subject = InstagramDay.Subject.Team(picked.teamId, teamAge ?: teamAges.singleOrNull()?.id),
+                zone = zone,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
         } else {
         // The sticky part: age group and day stay put while the list scrolls.
         Row(
