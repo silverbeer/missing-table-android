@@ -47,6 +47,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -74,6 +75,7 @@ import com.missingtable.scorer.AppContainer
 import com.missingtable.scorer.data.api.CardRequest
 import com.missingtable.scorer.data.api.ClockRequest
 import com.missingtable.scorer.data.api.GoalRequest
+import com.missingtable.scorer.data.api.InstagramStoriesRequest
 import com.missingtable.scorer.data.api.LineupResponse
 import com.missingtable.scorer.data.api.LineupSaveRequest
 import com.missingtable.scorer.data.api.LiveMatchState
@@ -183,9 +185,24 @@ fun LiveScreen(
     val me = OptimisticLive.Author(session.userId, session.displayName ?: session.username)
     val state = serverState?.let { OptimisticLive.merge(it, pending, container.json, rosters, me) }
 
+    // Live Instagram Stories (SB-2022): online only, kept apart from the
+    // queued clock/goal state so nothing but the live GET resets it.
+    val stories = remember(matchId) {
+        InstagramStoriesSwitch(
+            put = { container.api.setInstagramStories(matchId, InstagramStoriesRequest(it)) },
+            online = { container.connectivity.online.value },
+        )
+    }
+    val storiesState by stories.state.collectAsState()
+    val storiesBusy by stories.busy.collectAsState()
+
     suspend fun refresh() {
+        val storiesToken = stories.token()
         runCatching { container.api.liveState(matchId) }
-            .onSuccess { serverState = it }
+            .onSuccess {
+                serverState = it
+                stories.fromLive(storiesToken, it.instagramStories)
+            }
             .onFailure { if (online) snackbar.showSnackbar("Couldn't refresh match") }
     }
 
@@ -652,6 +669,32 @@ fun LiveScreen(
                             .weight(1f)
                             .height(52.dp),
                     ) { Text("CARD") }
+                }
+                if (InstagramStoriesSwitch.visible(storiesState)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Post Instagram Stories", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                InstagramStoriesSwitch.HELP,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = storiesState?.enabled == true,
+                            enabled = !storiesBusy,
+                            onCheckedChange = { on ->
+                                scope.launch {
+                                    stories.set(on)?.let { snackbar.showSnackbar(it.message) }
+                                }
+                            },
+                        )
+                    }
                 }
             }
 

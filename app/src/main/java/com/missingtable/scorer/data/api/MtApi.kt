@@ -285,6 +285,17 @@ interface MtApi {
     @POST("api/matches/{id}/live/clock")
     suspend fun postClock(@Path("id") matchId: Int, @Body body: ClockRequest): JsonObject
 
+    /**
+     * Turn Live Instagram Stories on or off for one match (SB-2022). Online
+     * only, never queued: a Story for a moment that has passed is no use.
+     * 403 when the caller may not post, 404 no match, 503 unavailable.
+     */
+    @retrofit2.http.PUT("api/matches/{id}/live/instagram-stories")
+    suspend fun setInstagramStories(
+        @Path("id") matchId: Int,
+        @Body body: InstagramStoriesRequest,
+    ): InstagramStoriesState
+
     @POST("api/matches/{id}/live/reopen")
     suspend fun reopenMatch(@Path("id") matchId: Int): JsonObject
 
