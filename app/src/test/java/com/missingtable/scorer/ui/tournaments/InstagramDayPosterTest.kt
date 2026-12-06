@@ -58,11 +58,12 @@ class InstagramDayPosterTest {
     ) {
         val gets = mutableListOf<Subject>()
         val posts = mutableListOf<Subject>()
+        val templates = mutableListOf<List<String>>()
     }
 
     private fun poster(f: Fake) = InstagramDayPoster(
         get = { f.gets += it; f.info() },
-        post = { f.posts += it; f.result() },
+        post = { s, t -> f.posts += s; f.templates += t; f.result() },
         now = { at },
     )
 
@@ -130,7 +131,7 @@ class InstagramDayPosterTest {
     @Test
     fun `the sheet stays open while posting and cannot be closed`() = runBlocking {
         val gate = CompletableDeferred<InstagramDayResult>()
-        val p = InstagramDayPoster(get = { teamInfo }, post = { gate.await() }, now = { at })
+        val p = InstagramDayPoster(get = { teamInfo }, post = { _, _ -> gate.await() }, now = { at })
         p.load(team)
         p.ask()
         val call = async { p.confirm() }
@@ -248,7 +249,129 @@ class InstagramDayPosterTest {
         assertEquals("Post to Instagram", InstagramDay.buttonLabel(null, zone))
     }
 
+    // ── Choosing which Stories (SB-2032) ─────────────────────────────────────
+
+    @Test
+    fun `every box is ticked each time the sheet opens`() = runBlocking {
+        val p = poster(Fake({ teamInfo }))
+        p.load(team)
+        p.ask()
+        assertEquals(setOf("fest-schedule-story", "fest-conference-story"), p.ui.value.checked)
+        assertTrue(p.ui.value.choosable)
+        p.toggle("fest-conference-story")
+        p.close()
+        p.ask()
+        assertEquals(setOf("fest-schedule-story", "fest-conference-story"), p.ui.value.checked)
+    }
+
+    @Test
+    fun `all ticked sends every template in the server's order`() = runBlocking {
+        val f = Fake({ teamInfo })
+        posted(f)
+        assertEquals(listOf(listOf("fest-schedule-story", "fest-conference-story")), f.templates)
+    }
+
+    @Test
+    fun `unticking the table sends only the schedule`() = runBlocking {
+        val f = Fake({ teamInfo }, { InstagramDayResult(listOf(InstagramDayPosted("fest-schedule-story", "m1"))) })
+        val p = poster(f)
+        p.load(team)
+        p.ask()
+        p.toggle("fest-conference-story")
+        assertEquals(listOf("Team schedule"), p.ui.value.chosen.map { it.label })
+        p.confirm()
+        assertEquals(listOf(listOf("fest-schedule-story")), f.templates)
+        assertEquals(listOf("Team schedule"), (p.ui.value.outcome as Outcome.Posted).posted)
+    }
+
+    @Test
+    fun `order follows the server, not the order ticked`() = runBlocking {
+        val f = Fake({ teamInfo })
+        val p = poster(f)
+        p.load(team)
+        p.ask()
+        p.toggle("fest-schedule-story")
+        p.toggle("fest-schedule-story")
+        p.confirm()
+        assertEquals(listOf(listOf("fest-schedule-story", "fest-conference-story")), f.templates)
+    }
+
+    @Test
+    fun `nothing ticked posts nothing`() = runBlocking {
+        val f = Fake({ teamInfo })
+        val p = poster(f)
+        p.load(team)
+        p.ask()
+        p.toggle("fest-schedule-story")
+        p.toggle("fest-conference-story")
+        assertTrue(p.ui.value.chosen.isEmpty())
+        p.confirm()
+        assertTrue(f.posts.isEmpty())
+        assertNull(p.ui.value.outcome)
+        assertFalse(p.ui.value.posting)
+    }
+
+    @Test
+    fun `one Story has no boxes and posts that Story`() = runBlocking {
+        val one = InstagramDayInfo(available = true, stories = listOf(InstagramDayStory("club-day-story", "Club day")))
+        val f = Fake({ one }, { InstagramDayResult(listOf(InstagramDayPosted("club-day-story", "m1"))) })
+        val p = poster(f)
+        p.load(club)
+        p.ask()
+        assertFalse(p.ui.value.choosable)
+        p.toggle("club-day-story")
+        assertEquals(listOf("Club day"), p.ui.value.chosen.map { it.label })
+        p.confirm()
+        assertEquals(listOf(listOf("club-day-story")), f.templates)
+    }
+
+    @Test
+    fun `an unknown template can't be ticked`() = runBlocking {
+        val p = poster(Fake({ teamInfo }))
+        p.load(team)
+        p.ask()
+        p.toggle("nope")
+        assertEquals(2, p.ui.value.checked.size)
+    }
+
+    @Test
+    fun `boxes can't change while posting`() = runBlocking {
+        val gate = CompletableDeferred<InstagramDayResult>()
+        val p = InstagramDayPoster(get = { teamInfo }, post = { _, _ -> gate.await() }, now = { at })
+        p.load(team)
+        p.ask()
+        val call = async { p.confirm() }
+        yield()
+        p.toggle("fest-conference-story")
+        assertEquals(2, p.ui.value.checked.size)
+        gate.complete(InstagramDayResult(listOf(InstagramDayPosted("fest-schedule-story", "m1"))))
+        call.await()
+    }
+
+    @Test
+    fun `a 400's detail shows as-is`() = runBlocking {
+        val detail = "Unknown template: fest-x"
+        val ui = posted(Fake({ teamInfo }, { throw http(400, """{"detail": "$detail"}""") }))
+        assertEquals(Outcome.Failed(detail), ui.outcome)
+    }
+
+    @Test
+    fun `subject is read from the server, null when it sends none`() = runBlocking {
+        val p = poster(Fake({ teamInfo.copy(subject = "IFA U19 · HG") }))
+        p.load(team)
+        assertEquals("IFA U19 · HG", p.ui.value.info?.subject)
+        val q = poster(Fake({ teamInfo }))
+        q.load(team)
+        assertNull(q.ui.value.info?.subject)
+    }
+
     // ── Club vs team ─────────────────────────────────────────────────────────
+
+    @Test
+    fun `request carries templates only when given`() {
+        assertNull(InstagramDay.request(team).templates)
+        assertEquals(listOf("fest-schedule-story"), InstagramDay.request(team, listOf("fest-schedule-story")).templates)
+    }
 
     @Test
     fun `club body is club and date, team body is team and age group`() {

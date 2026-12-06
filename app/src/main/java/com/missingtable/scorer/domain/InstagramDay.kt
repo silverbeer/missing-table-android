@@ -25,9 +25,10 @@ object InstagramDay {
         data class Team(val teamId: Int, val ageGroupId: Int?) : Subject
     }
 
-    fun request(subject: Subject): InstagramDayRequest = when (subject) {
-        is Subject.Club -> InstagramDayRequest(clubId = subject.clubId, date = subject.date)
-        is Subject.Team -> InstagramDayRequest(teamId = subject.teamId, ageGroupId = subject.ageGroupId)
+    /** The GET's query, or the POST's body with [templates] (null posts all). */
+    fun request(subject: Subject, templates: List<String>? = null): InstagramDayRequest = when (subject) {
+        is Subject.Club -> InstagramDayRequest(clubId = subject.clubId, date = subject.date, templates = templates)
+        is Subject.Team -> InstagramDayRequest(teamId = subject.teamId, ageGroupId = subject.ageGroupId, templates = templates)
     }
 
     const val ACCOUNT = "@getmissingtable"

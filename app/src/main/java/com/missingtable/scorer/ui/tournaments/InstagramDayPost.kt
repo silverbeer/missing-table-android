@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -77,7 +80,8 @@ import retrofit2.HttpException
  */
 class InstagramDayPoster(
     private val get: suspend (InstagramDay.Subject) -> InstagramDayInfo,
-    private val post: suspend (InstagramDay.Subject) -> InstagramDayResult,
+    /** Posts the chosen templates, in the GET's order (SB-2032). */
+    private val post: suspend (InstagramDay.Subject, List<String>) -> InstagramDayResult,
     private val now: () -> Instant = Instant::now,
 ) {
     /** What happened to the last post. */
@@ -95,7 +99,16 @@ class InstagramDayPoster(
         val sheetOpen: Boolean = false,
         val posting: Boolean = false,
         val outcome: Outcome? = null,
-    )
+        /** The templates ticked in the sheet: all of them each time it opens. */
+        val checked: Set<String> = emptySet(),
+    ) {
+        /** The ticked Stories, in the server's order. */
+        val chosen: List<InstagramDayStory>
+            get() = info?.stories.orEmpty().filter { it.template in checked }
+
+        /** A box per Story only when there is a choice to make. */
+        val choosable: Boolean get() = (info?.stories?.size ?: 0) >= 2
+    }
 
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui
@@ -122,7 +135,23 @@ class InstagramDayPoster(
 
     /** Open the sheet on the preview. Nothing posts until [confirm]. */
     fun ask() {
-        _ui.update { if (it.info != null && !it.posting) it.copy(sheetOpen = true, outcome = null) else it }
+        _ui.update {
+            val info = it.info
+            if (info != null && !it.posting) {
+                it.copy(sheetOpen = true, outcome = null, checked = info.stories.map { s -> s.template }.toSet())
+            } else {
+                it
+            }
+        }
+    }
+
+    /** Tick or untick one Story. Not while posting or after the outcome. */
+    fun toggle(template: String) {
+        _ui.update {
+            if (!it.sheetOpen || it.posting || it.outcome != null || !it.choosable) return@update it
+            if (it.info?.stories?.none { s -> s.template == template } != false) return@update it
+            it.copy(checked = if (template in it.checked) it.checked - template else it.checked + template)
+        }
     }
 
     /** Cancel or Done. Not while posting: the result must be seen. */
@@ -136,9 +165,11 @@ class InstagramDayPoster(
         val start = _ui.value
         val info = start.info ?: return
         if (!start.sheetOpen || start.posting || start.outcome != null) return
+        val templates = start.chosen.map { it.template }
+        if (templates.isEmpty()) return
         _ui.update { it.copy(posting = true) }
         val outcome: Outcome = try {
-            val result = post(s)
+            val result = post(s, templates)
             if (result.posted.isEmpty()) {
                 Outcome.Failed(InstagramDay.failure(null))
             } else {
@@ -194,7 +225,7 @@ internal fun InstagramDayButton(
                 val r = InstagramDay.request(s)
                 api.instagramDay(tournamentId, r.clubId, r.date, r.teamId, r.ageGroupId)
             },
-            post = { s -> api.postInstagramDay(tournamentId, InstagramDay.request(s)) },
+            post = { s, templates -> api.postInstagramDay(tournamentId, InstagramDay.request(s, templates)) },
         )
     }
     val scope = rememberCoroutineScope()
@@ -227,13 +258,15 @@ internal fun InstagramDayButton(
                 null -> PreviewAndPost(
                     api = api,
                     info = info,
+                    ui = ui,
+                    onToggle = poster::toggle,
                     anchor = InstagramDay.anchor(info, subject, matches),
                     posting = ui.posting,
                     zone = zone,
                     onCancel = poster::close,
                     onPost = { scope.launch { poster.confirm() } },
                 )
-                else -> OutcomeView(outcome, total = info.stories.size, zone = zone, onDone = poster::close)
+                else -> OutcomeView(outcome, total = ui.chosen.size, zone = zone, onDone = poster::close)
             }
         }
     }
@@ -243,6 +276,8 @@ internal fun InstagramDayButton(
 private fun PreviewAndPost(
     api: MtApi,
     info: InstagramDayInfo,
+    ui: InstagramDayPoster.Ui,
+    onToggle: (String) -> Unit,
     anchor: InstagramDayAnchor?,
     posting: Boolean,
     zone: ZoneId,
@@ -250,6 +285,10 @@ private fun PreviewAndPost(
     onPost: () -> Unit,
 ) {
     val n = info.stories.size
+    val chosen = ui.chosen.size
+    info.subject?.takeIf { it.isNotBlank() }?.let {
+        Text(it, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    }
     Text("Post to Instagram", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     Text("Posts publicly to ${InstagramDay.ACCOUNT} Stories.")
     InstagramDay.clock(info.lastPostedAt, zone)?.let {
@@ -270,17 +309,39 @@ private fun PreviewAndPost(
         modifier = Modifier.fillMaxWidth(),
     )
 
+    if (ui.choosable) {
+        Column {
+            info.stories.forEach { story ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = story.template in ui.checked,
+                        enabled = !posting,
+                        role = Role.Checkbox,
+                        onValueChange = { onToggle(story.template) },
+                    ),
+                ) {
+                    Checkbox(checked = story.template in ui.checked, onCheckedChange = null, enabled = !posting)
+                    Spacer(Modifier.width(8.dp))
+                    Text(story.label)
+                }
+            }
+        }
+    }
+
     if (posting) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         Text(
-            InstagramDay.postingLabel(n) + " This takes up to 30 seconds.",
+            InstagramDay.postingLabel(chosen) + " This takes up to 30 seconds.",
             style = MaterialTheme.typography.bodyMedium,
         )
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = onCancel, enabled = !posting) { Text("Cancel") }
         Spacer(Modifier.width(8.dp))
-        Button(onClick = onPost, enabled = !posting) { Text(InstagramDay.postLabel(n)) }
+        Button(onClick = onPost, enabled = !posting && chosen > 0) {
+            Text(if (chosen > 0) InstagramDay.postLabel(chosen) else "Choose a Story to post")
+        }
     }
 }
 

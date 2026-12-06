@@ -179,6 +179,9 @@ data class InstagramDayInfo(
     // The match and side the server draws the cards from (SB-2026), so a
     // preview is the Story that posts. Null on a backend that predates it.
     val anchor: InstagramDayAnchor? = null,
+    // Who the Stories are for, e.g. "IFA U19 · HG" or "IFA · Sat Dec 5"
+    // (SB-2031). Null on a backend that predates it.
+    val subject: String? = null,
 )
 
 @Serializable
@@ -200,6 +203,8 @@ data class InstagramDayRequest(
     val date: String? = null,
     @SerialName("team_id") val teamId: Int? = null,
     @SerialName("age_group_id") val ageGroupId: Int? = null,
+    // Which of the GET's stories[].template to post (SB-2031); null posts all.
+    val templates: List<String>? = null,
 )
 
 @Serializable
