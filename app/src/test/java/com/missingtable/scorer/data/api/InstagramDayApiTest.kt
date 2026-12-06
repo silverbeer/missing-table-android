@@ -121,6 +121,23 @@ class InstagramDayApiTest {
     }
 
     @Test
+    fun `GET reads the subject, and its absence`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"available": true, "stories": [], "subject": "IFA · Sat Dec 5"}"""))
+        assertEquals("IFA · Sat Dec 5", get(InstagramDay.Subject.Club(5, "2026-12-05")).subject)
+        server.enqueue(MockResponse().setBody("""{"available": true, "stories": [], "subject": null}"""))
+        assertNull(get(InstagramDay.Subject.Club(5, "2026-12-05")).subject)
+    }
+
+    @Test
+    fun `POST sends the chosen templates`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"posted": [{"template": "fest-schedule-story", "media_id": "m1"}]}"""))
+        api.postInstagramDay(9, InstagramDay.request(InstagramDay.Subject.Team(12, 3), listOf("fest-schedule-story")))
+        val body = json.parseToJsonElement(taken().body.readUtf8()).jsonObject
+        assertEquals(setOf("team_id", "age_group_id", "templates"), body.keys)
+        assertEquals("""["fest-schedule-story"]""", body.getValue("templates").toString())
+    }
+
+    @Test
     fun `POST waits past the client's usual read timeout, and the header stays home`() = runBlocking {
         server.enqueue(
             MockResponse()
