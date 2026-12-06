@@ -167,8 +167,8 @@ internal fun ClubDayView(
                         }
                     }
                     items(section.matches, key = { "m-${it.id}" }) { m ->
-                        // Every age is here: the card says which.
-                        FestMatchCard(m, zone, showAge = true, now = now, onClick = { onOpenMatch(m.id) })
+                        // Every age is here: the card says which, and which side (HG/AD, SB-2056).
+                        FestMatchCard(m, zone, showAge = true, showSides = true, now = now, onClick = { onOpenMatch(m.id) })
                     }
                 }
             }
