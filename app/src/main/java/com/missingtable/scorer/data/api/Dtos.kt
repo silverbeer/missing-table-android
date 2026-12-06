@@ -656,6 +656,15 @@ data class TournamentMatch(
     @SerialName("stage_label") val stageLabel: String? = null,
     /** The group/pool/bracket inside that stage, when there is one. */
     @SerialName("stage_group") val stageGroup: String? = null,
+    /**
+     * Each side's Fest placement at this match's age group: "Homegrown",
+     * "Academy" or null (neither, both, or unknown). Sent on a team's page
+     * (`team_id`, SB-2054) and a club day (`club_id`); absent otherwise.
+     * Not the `*_team_league_name` of a MatchSummary, which is the team row's
+     * own league rather than its side here.
+     */
+    @SerialName("home_team_league") val homeTeamLeague: String? = null,
+    @SerialName("away_team_league") val awayTeamLeague: String? = null,
 )
 
 @Serializable

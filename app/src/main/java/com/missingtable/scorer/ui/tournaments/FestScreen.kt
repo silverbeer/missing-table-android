@@ -338,14 +338,24 @@ fun FestView(
         val days = filters?.days
         if (picked != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                InputChip(
-                    selected = true,
-                    onClick = { team = null },
-                    avatar = { TeamCrest(picked.logoUrl, picked.name, size = 18.dp) },
-                    label = { Text(FestTeams.chipLabel(picked), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Back to the day view", modifier = Modifier.size(16.dp)) },
-                )
-                Spacer(Modifier.weight(1f))
+                // "NEFC · HG · U19" (SB-2056): the name is cut short, never the side.
+                val (chipName, chipRest) = FestTeams.chipParts(picked, FestTeams.side(picked, matches))
+                // Takes what the zone label leaves; the chip wraps its text inside.
+                Box(Modifier.weight(1f)) {
+                    InputChip(
+                        selected = true,
+                        onClick = { team = null },
+                        avatar = { TeamCrest(picked.logoUrl, picked.name, size = 18.dp) },
+                        label = {
+                            Row {
+                                Text(chipName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                Text(chipRest, maxLines = 1, softWrap = false)
+                            }
+                        },
+                        trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Back to the day view", modifier = Modifier.size(16.dp)) },
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 Text(
                     "Times ${FestSchedule.zoneAbbreviation(zone)}",
                     style = MaterialTheme.typography.labelSmall,
@@ -691,6 +701,8 @@ internal fun FestMatchCard(
     zone: ZoneId,
     showAge: Boolean = false,
     isMotd: Boolean = false,
+    // HG/AD after each name (SB-2056), for lists that mix one club's sides.
+    showSides: Boolean = false,
     now: Instant = Instant.now(),
     onClick: (() -> Unit)? = null,
 ) {
@@ -712,8 +724,16 @@ internal fun FestMatchCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SideRow(m.homeTeamClub?.logoUrl, m.homeTeam?.name ?: "TBD", m.homeScore, winner = hasScore && m.homeScore!! > m.awayScore!!)
-                    SideRow(m.awayTeamClub?.logoUrl, m.awayTeam?.name ?: "TBD", m.awayScore, winner = hasScore && m.awayScore!! > m.homeScore!!)
+                    SideRow(
+                        m.homeTeamClub?.logoUrl, m.homeTeam?.name ?: "TBD", m.homeScore,
+                        winner = hasScore && m.homeScore!! > m.awayScore!!,
+                        side = if (showSides) FestTeams.sideBadge(m, home = true) else null,
+                    )
+                    SideRow(
+                        m.awayTeamClub?.logoUrl, m.awayTeam?.name ?: "TBD", m.awayScore,
+                        winner = hasScore && m.awayScore!! > m.homeScore!!,
+                        side = if (showSides) FestTeams.sideBadge(m, home = false) else null,
+                    )
                 }
                 Spacer(Modifier.width(8.dp))
                 StatusBadge(state, m, zone)
@@ -738,18 +758,22 @@ internal fun FestMatchCard(
 }
 
 @Composable
-private fun SideRow(logoUrl: String?, name: String, score: Int?, winner: Boolean) {
+private fun SideRow(logoUrl: String?, name: String, score: Int?, winner: Boolean, side: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         TeamCrest(logoUrl, name, size = 22.dp)
         Spacer(Modifier.width(8.dp))
-        Text(
-            name,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (winner) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        // The name is cut short, never the side badge after it.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (winner) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (side != null) SideBadge(side, Modifier.padding(start = 6.dp))
+        }
         if (score != null) {
             Text(
                 "$score",
@@ -787,6 +811,22 @@ private fun StatusBadge(state: FestSchedule.State, m: TournamentMatch, zone: Zon
         modifier = Modifier
             .background(bg, RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+/** "HG" / "AD" after a team name (SB-2056), styled like the status badge. */
+@Composable
+private fun SideBadge(side: String, modifier: Modifier = Modifier) {
+    Text(
+        side,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
     )
 }
 
