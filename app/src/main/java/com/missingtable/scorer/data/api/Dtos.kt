@@ -219,6 +219,22 @@ data class InstagramDayPosted(
     @SerialName("media_id") val mediaId: String? = null,
 )
 
+/**
+ * The Match of the Day Story (SB-2083, backend SB-2082). [postedAt] null:
+ * never posted; any other value, even blank, means it has posted.
+ */
+@Serializable
+data class InstagramMotdInfo(
+    val available: Boolean = false,
+    @SerialName("posted_at") val postedAt: String? = null,
+)
+
+@Serializable
+data class InstagramMotdResult(
+    @SerialName("media_id") val mediaId: String? = null,
+    @SerialName("posted_at") val postedAt: String? = null,
+)
+
 @Serializable
 data class RosterResponse(
     val roster: List<RosterPlayer> = emptyList(),
