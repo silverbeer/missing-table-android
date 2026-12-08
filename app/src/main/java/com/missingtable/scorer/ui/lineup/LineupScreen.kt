@@ -77,6 +77,8 @@ import com.missingtable.scorer.data.api.RosterPlayer
 import com.missingtable.scorer.domain.Formations
 import com.missingtable.scorer.domain.JerseyList
 import com.missingtable.scorer.ui.common.StartMatchDialog
+import com.missingtable.scorer.ui.live.InstagramStoriesSwitch
+import com.missingtable.scorer.data.api.InstagramStoriesRequest
 import com.missingtable.scorer.domain.Positions
 import com.missingtable.scorer.ui.common.PitchCanvas
 import androidx.activity.compose.BackHandler
@@ -180,6 +182,22 @@ fun LineupScreen(
     onStartMatch: () -> Unit,
 ) {
     var startDialog by remember { mutableStateOf(false) }
+    // The "Post Instagram Stories" switch, offered in the Start match dialog
+    // (SB-2095): this is the usual way to kickoff, and the Live screen's
+    // switch is only reached after it. Only the live GET says whether this
+    // scorer may post, so ask it, and again each time the dialog opens.
+    val stories = remember(matchId) {
+        InstagramStoriesSwitch(
+            put = { container.api.setInstagramStories(matchId, InstagramStoriesRequest(it)) },
+            online = { container.connectivity.online.value },
+        )
+    }
+    LaunchedEffect(matchId, startDialog) {
+        if (alreadyStarted) return@LaunchedEffect
+        val token = stories.token()
+        runCatching { container.api.liveState(matchId) }
+            .onSuccess { stories.fromLive(token, it.instagramStories) }
+    }
     var teamId by remember { mutableStateOf(homeTeamId) }
     val teamName = if (teamId == homeTeamId) homeTeamName else awayTeamName
     var roster by remember { mutableStateOf<List<RosterPlayer>>(emptyList()) }
@@ -1170,6 +1188,7 @@ fun LineupScreen(
     if (startDialog) {
         StartMatchDialog(
             ageGroupName = ageGroupName,
+            stories = stories,
             onDismiss = { startDialog = false },
             onConfirm = { dur ->
                 startDialog = false

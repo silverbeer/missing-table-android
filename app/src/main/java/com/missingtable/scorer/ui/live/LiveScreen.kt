@@ -798,6 +798,7 @@ fun LiveScreen(
         // same presets, the same age-group default and the same override.
         StartMatchDialog(
             ageGroupName = s?.ageGroupName,
+            stories = stories,
             onDismiss = { startDialog = false },
             onConfirm = { dur ->
                 startDialog = false
