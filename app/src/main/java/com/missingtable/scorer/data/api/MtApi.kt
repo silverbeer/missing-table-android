@@ -251,6 +251,15 @@ interface MtApi {
     @POST("api/matches/{id}/instagram-motd-story")
     suspend fun postInstagramMotdStory(@Path("id") matchId: Int): InstagramMotdResult
 
+    /**
+     * A tournament's knockout brackets (SB-2090, web SB-1986): one per age
+     * group and `tournament_group` with matches on knockout rounds. Load one
+     * bracket's matches with [tournamentMatches] (`age_group_id` + `group`).
+     * `brackets: []` means none.
+     */
+    @GET("api/tournaments/{id}/brackets")
+    suspend fun tournamentBrackets(@Path("id") tournamentId: Int): TournamentBrackets
+
     @GET("api/tournaments/{id}/motd")
     suspend fun tournamentMotd(
         @Path("id") tournamentId: Int,

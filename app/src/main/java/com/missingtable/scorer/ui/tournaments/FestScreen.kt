@@ -67,6 +67,7 @@ import com.missingtable.scorer.data.api.FilterAgeGroup
 import com.missingtable.scorer.data.api.FilterDay
 import com.missingtable.scorer.data.api.TournamentFilters
 import com.missingtable.scorer.data.api.TournamentMatch
+import com.missingtable.scorer.data.api.TournamentBracket
 import com.missingtable.scorer.data.api.TournamentMotd
 import com.missingtable.scorer.data.api.TournamentTeam
 import com.missingtable.scorer.domain.InstagramDay
@@ -134,6 +135,14 @@ fun FestView(
     // Matches, or conference vs conference (SB-1981): the table is computed
     // on the server, so it needs none of the paged list.
     var conferences by rememberSaveable(tournamentId) { mutableStateOf(false) }
+    // The knockout brackets (SB-2090): one bracket's tree at a time.
+    var bracket by rememberSaveable(tournamentId) { mutableStateOf(false) }
+    // Which brackets the tournament has; the Bracket tab shows only when any
+    // do, and a failure hides it like none.
+    var brackets by remember(tournamentId) { mutableStateOf<List<TournamentBracket>>(emptyList()) }
+    LaunchedEffect(tournamentId) {
+        runCatching { api.tournamentBrackets(tournamentId).brackets }.onSuccess { brackets = it }
+    }
     // Club Day (SB-1983): one club's day across every age and stage, opened
     // from a team's schedule. Saveable so Back from a match lands on it.
     var clubDay by rememberSaveable(tournamentId, stateSaver = jsonSaver<ClubDay.Club?>()) {
@@ -297,14 +306,33 @@ fun FestView(
             )
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-            listOf(false to "Matches", true to "Conferences").forEachIndexed { i, (value, label) ->
+            val tabs = FestTab.shown(hasBrackets = brackets.isNotEmpty())
+            val current = FestTab.of(conferences = conferences, bracket = bracket && brackets.isNotEmpty())
+            tabs.forEachIndexed { i, tab ->
                 SegmentedButton(
-                    selected = conferences == value,
-                    onClick = { conferences = value },
-                    shape = SegmentedButtonDefaults.itemShape(i, 2),
-                    label = { Text(label) },
+                    selected = current == tab,
+                    onClick = {
+                        conferences = tab == FestTab.CONFERENCES
+                        bracket = tab == FestTab.BRACKET
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(i, tabs.size),
+                    label = { Text(tab.label, maxLines = 1) },
                 )
             }
+        }
+        if (bracket && brackets.isNotEmpty() && !conferences) {
+            BracketView(
+                api = api,
+                tournamentId = tournamentId,
+                brackets = brackets,
+                ageGroups = ageGroups,
+                initialAgeGroupId = if (team != null) teamAge else ageGroupId,
+                myTeamId = team?.teamId,
+                zone = zone,
+                refreshTick = refreshTick,
+                onOpenMatch = onOpenMatch,
+            )
+            return@Column
         }
         if (conferences) {
             ConferenceStandingsView(
@@ -840,4 +868,22 @@ private fun Center(text: String) {
 @Composable
 private fun Loading() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
+
+/** The Fest screen's views (SB-1981, SB-2090). Bracket only when the tournament has one. */
+internal enum class FestTab(val label: String) {
+    MATCHES("Matches"),
+    BRACKET("Bracket"),
+    CONFERENCES("Conferences");
+
+    companion object {
+        fun shown(hasBrackets: Boolean): List<FestTab> =
+            if (hasBrackets) entries else listOf(MATCHES, CONFERENCES)
+
+        fun of(conferences: Boolean, bracket: Boolean): FestTab = when {
+            conferences -> CONFERENCES
+            bracket -> BRACKET
+            else -> MATCHES
+        }
+    }
 }
