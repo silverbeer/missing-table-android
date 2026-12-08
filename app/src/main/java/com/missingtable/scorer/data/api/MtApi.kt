@@ -233,6 +233,24 @@ interface MtApi {
         @Query("side") side: String? = null,
     ): okhttp3.ResponseBody
 
+    /**
+     * Whether this viewer may post this match's Match of the Day card to the
+     * @getmissingtable Story, and when it last did (SB-2083, backend SB-2082).
+     * `available` is false for non-admins and for a match that is not a MOTD.
+     */
+    @GET("api/matches/{id}/instagram-motd-story")
+    suspend fun instagramMotdStory(@Path("id") matchId: Int): InstagramMotdInfo
+
+    /**
+     * Post the Match of the Day card to the Story. Online only, never
+     * queued; the server draws and posts it, so this reads for longer.
+     * Errors carry a plain `detail`: 403, 404, 409 (already posted), 429,
+     * 502, 503.
+     */
+    @retrofit2.http.Headers("${ReadTimeout.HEADER}: 60")
+    @POST("api/matches/{id}/instagram-motd-story")
+    suspend fun postInstagramMotdStory(@Path("id") matchId: Int): InstagramMotdResult
+
     @GET("api/tournaments/{id}/motd")
     suspend fun tournamentMotd(
         @Path("id") tournamentId: Int,
