@@ -10,17 +10,23 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.domain.HalfDuration
+import com.missingtable.scorer.ui.live.InstagramStoriesSwitch
+import kotlinx.coroutines.launch
 
 /**
  * Half-length picker shown when a match starts (SB-645), shared by every
@@ -33,6 +39,11 @@ import com.missingtable.scorer.domain.HalfDuration
  *
  * @param ageGroupName drives the pre-selected default; null falls back to 45.
  * @param onConfirm receives the chosen minutes per half.
+ * @param stories the match's "Post Instagram Stories" switch (SB-2095),
+ *   shown only to a scorer the server lets post. It sits here because
+ *   kickoff is the last moment it can be turned on and still post the
+ *   kickoff Story, and the usual path to kickoff (Lineup, then START
+ *   MATCH) never passes the Live screen's switch.
  */
 @Composable
 fun StartMatchDialog(
@@ -44,7 +55,10 @@ fun StartMatchDialog(
     title: String = "Start match",
     confirmLabel: String = "Start match",
     initial: Int? = null,
+    stories: InstagramStoriesSwitch? = null,
 ) {
+    val scope = rememberCoroutineScope()
+    var storiesError by remember { mutableStateOf<String?>(null) }
     val default = initial ?: HalfDuration.defaultFor(ageGroupName)
     var typed by remember { mutableStateOf(default.toString()) }
     val parsed = typed.toIntOrNull()
@@ -95,6 +109,42 @@ fun StartMatchDialog(
                     },
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                if (stories != null) {
+                    val state by stories.state.collectAsState()
+                    val busy by stories.busy.collectAsState()
+                    if (InstagramStoriesSwitch.visible(state)) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("Post Instagram Stories", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    InstagramStoriesSwitch.HELP,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = state?.enabled == true,
+                                enabled = !busy,
+                                onCheckedChange = { on ->
+                                    scope.launch { storiesError = stories.set(on)?.message }
+                                },
+                            )
+                        }
+                        storiesError?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
