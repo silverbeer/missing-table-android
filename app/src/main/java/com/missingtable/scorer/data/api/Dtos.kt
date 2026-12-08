@@ -683,6 +683,24 @@ data class TournamentMatch(
     @SerialName("away_team_league") val awayTeamLeague: String? = null,
 )
 
+/** `GET api/tournaments/{id}/brackets` (SB-2090). */
+@Serializable
+data class TournamentBrackets(val brackets: List<TournamentBracket> = emptyList())
+
+/** One knockout bracket: an age group's `tournament_group`, e.g. "GA Cup Qualifier Bracket C". */
+@Serializable
+data class TournamentBracket(
+    @SerialName("age_group_id") val ageGroupId: Int,
+    /** The stored group: what the matches endpoint's `group=` takes. */
+    val group: String,
+    /** Its knockout rounds, earliest first. */
+    val rounds: List<String> = emptyList(),
+    @SerialName("first_round") val firstRound: String? = null,
+    val matches: Int = 0,
+    /** Every team on either side of its matches: opens the viewer's team's bracket. */
+    @SerialName("team_ids") val teamIds: List<Int> = emptyList(),
+)
+
 @Serializable
 data class TeamRef(val id: Int, val name: String = "")
 
