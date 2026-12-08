@@ -21,7 +21,7 @@ import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
 
-/** SB-2083: "Post to Instagram Story" for the Match of the Day card. */
+/** SB-2083 / SB-2089: "Post to Instagram Story", once (MOTD) or again (a bracket). */
 class InstagramMotdPosterTest {
 
     private val zone = ZoneId.of("America/New_York")
@@ -35,9 +35,10 @@ class InstagramMotdPosterTest {
         val posts = mutableListOf<Int>()
     }
 
-    private fun poster(f: Fake) = InstagramMotdPoster(
-        get = { f.gets += it; f.info() },
-        post = { f.posts += it; f.result() },
+    private fun poster(f: Fake, once: Boolean = true) = StoryPoster<Int>(
+        get = { f.gets += it; f.info().let { i -> StoryPoster.Info(i.available, i.postedAt) } },
+        post = { f.posts += it; f.result().postedAt },
+        once = once,
         now = { at },
     )
 
@@ -236,5 +237,28 @@ class InstagramMotdPosterTest {
         assertEquals("Posted to the Story at 9:41 AM.", InstagramMotd.postedLine("2026-12-05T14:41:00.123+00:00", zone))
         assertEquals("Posted to the Story at an earlier time.", InstagramMotd.postedLine("", zone))
         assertEquals("Posted to the Story at an earlier time.", InstagramMotd.postedLine("garbage", zone))
+    }
+
+    // ── A bracket posts again as results come in (SB-2089) ───────────────────
+
+    @Test
+    fun `not once - posted still offers to post again`() = runBlocking {
+        val f = Fake({ InstagramMotdInfo(true, "2026-12-05T14:41:00Z") })
+        val p = poster(f, once = false)
+        p.load(7)
+        p.ask()
+        assertTrue(p.ui.value.confirming)
+        p.confirm()
+        assertEquals(listOf(7), f.posts)
+        assertEquals("Posted to the Story at 9:41 AM.", InstagramMotd.postedLine(p.ui.value.info?.postedAt, zone))
+    }
+
+    @Test
+    fun `not once - a repeat within ten minutes shows the server's words`() = runBlocking {
+        val p = poster(Fake(result = { throw http(409, """{"detail":"Posted in the last 10 minutes."}""") }), once = false)
+        p.load(7)
+        p.ask()
+        p.confirm()
+        assertEquals("Posted in the last 10 minutes.", p.ui.value.error)
     }
 }

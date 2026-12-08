@@ -45,7 +45,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import com.missingtable.scorer.data.api.FilterAgeGroup
+import com.missingtable.scorer.data.api.InstagramBracketRequest
+import com.missingtable.scorer.ui.share.BracketShareSheet
 import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.data.api.TournamentBracket
 import com.missingtable.scorer.data.api.TournamentMatch
@@ -129,9 +135,12 @@ internal fun BracketView(
                 }
             }
         }
-        run {
+        // SB-2089: share this bracket's card, once its matches are in.
+        val cardMatch = matches?.let(Bracket::cardMatch)
+        var sharing by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ageBrackets.forEach { b ->
@@ -143,6 +152,23 @@ internal fun BracketView(
                     )
                 }
             }
+            if (cardMatch != null) {
+                IconButton(onClick = { sharing = true }) {
+                    Icon(Icons.Filled.Share, contentDescription = "Share bracket")
+                }
+            }
+        }
+        val age = ageGroupId
+        val g = group
+        if (sharing && cardMatch != null && age != null && g != null) {
+            BracketShareSheet(
+                api = api,
+                tournamentId = tournamentId,
+                bracket = InstagramBracketRequest(age, g),
+                subject = Bracket.subject(ages.firstOrNull { it.id == age }?.name, g),
+                cardMatchId = cardMatch.id,
+                onDismiss = { sharing = false },
+            )
         }
         if (loading && matches != null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
 
