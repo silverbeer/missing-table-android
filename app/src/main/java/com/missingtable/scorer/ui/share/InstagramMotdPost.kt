@@ -25,8 +25,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.missingtable.scorer.data.api.InstagramMotdInfo
-import com.missingtable.scorer.data.api.InstagramMotdResult
+import com.missingtable.scorer.data.api.InstagramBracketRequest
 import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.domain.InstagramMotd
 import com.missingtable.scorer.domain.ShareCards
@@ -42,21 +41,28 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
 /**
- * "Post to Instagram Story" for the Match of the Day card (SB-2083, web
- * SB-2082). Online only: [post] goes straight to the server, never through
- * the offline SyncEngine, and a failure is shown, not retried.
+ * One card, posted by hand to the @getmissingtable Story: the Match of the
+ * Day (SB-2083, once per match) or a bracket (SB-2089, again as results come
+ * in). Online only: [post] goes straight to the server, never through the
+ * offline SyncEngine, and a failure is shown, not retried.
  *
  * Nothing posts on the first tap: [ask] opens the inline confirm, [confirm]
- * posts. Once per match; after that it says when it posted.
+ * posts. [once]: after posting it only says when; otherwise it offers to
+ * post again.
  */
-class InstagramMotdPoster(
-    private val get: suspend (Int) -> InstagramMotdInfo,
-    private val post: suspend (Int) -> InstagramMotdResult,
+class StoryPoster<K>(
+    private val get: suspend (K) -> Info,
+    /** Posts; returns the server's `posted_at`, when it sent one. */
+    private val post: suspend (K) -> String?,
+    val once: Boolean,
     private val now: () -> Instant = Instant::now,
 ) {
+    /** The server's answer. [postedAt] null: never posted; anything else, even blank, has. */
+    data class Info(val available: Boolean, val postedAt: String? = null)
+
     data class Ui(
-        /** The server's answer; null (or not available) hides everything. */
-        val info: InstagramMotdInfo? = null,
+        /** Null (or not available) hides everything. */
+        val info: Info? = null,
         val confirming: Boolean = false,
         val posting: Boolean = false,
         val error: String? = null,
@@ -68,22 +74,25 @@ class InstagramMotdPoster(
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui
 
-    private var matchId: Int? = null
+    private var key: Any? = NONE
 
-    /** Ask the server whether this viewer may post [id]. Any error hides it. */
-    suspend fun load(id: Int) {
-        if (id != matchId) {
-            matchId = id
+    /** Ask the server whether this viewer may post [k]. Any error hides it. */
+    suspend fun load(k: K) {
+        if (k != key) {
+            key = k
             _ui.value = Ui()
         }
-        val info = fetch(id)
-        if (id != matchId) return
+        val info = fetch(k)
+        if (k != key) return
         _ui.update { it.copy(info = info) }
     }
 
     /** First tap: ask before posting. */
     fun ask() {
-        _ui.update { if (it.shown && !it.posted && !it.posting) it.copy(confirming = true, error = null) else it }
+        _ui.update {
+            val open = it.shown && !it.posting && !(once && it.posted)
+            if (open) it.copy(confirming = true, error = null) else it
+        }
     }
 
     fun cancel() {
@@ -92,22 +101,23 @@ class InstagramMotdPoster(
 
     /** Post, after the person confirmed. */
     suspend fun confirm() {
-        val id = matchId ?: return
+        @Suppress("UNCHECKED_CAST")
+        val k = key.takeIf { it !== NONE } as K? ?: return
         val start = _ui.value
-        if (!start.confirming || start.posting || start.posted) return
+        if (!start.confirming || start.posting || (once && start.posted)) return
         _ui.update { it.copy(posting = true, error = null) }
         var refresh = false
         val error: String? = try {
-            val result = post(id)
-            if (id != matchId) return
-            val at = result.postedAt?.takeIf { it.isNotBlank() } ?: now().toString()
+            val postedAt = post(k)
+            if (k != key) return
+            val at = postedAt?.takeIf { it.isNotBlank() } ?: now().toString()
             _ui.update { it.copy(info = it.info?.copy(postedAt = at)) }
             null
         } catch (e: CancellationException) {
             _ui.update { it.copy(posting = false) }
             throw e
         } catch (e: HttpException) {
-            // Already posted (maybe by another admin): fetch when, to show it.
+            // Posted already (maybe by another admin): fetch when, to show it.
             refresh = e.code() == 409
             InstagramMotd.failure(e.code(), ShareCards.reason(e.response()?.errorBody()?.string()))
         } catch (e: InterruptedIOException) {
@@ -117,22 +127,42 @@ class InstagramMotdPoster(
         } catch (e: Exception) {
             InstagramMotd.failure(null, null)
         }
-        if (id != matchId) return
+        if (k != key) return
         _ui.update { it.copy(posting = false, confirming = false, error = error) }
         if (refresh) {
-            val info = fetch(id) ?: return
-            if (id == matchId) _ui.update { it.copy(info = info) }
+            val info = fetch(k) ?: return
+            if (k == key) _ui.update { it.copy(info = info) }
         }
     }
 
-    private suspend fun fetch(id: Int): InstagramMotdInfo? = try {
-        get(id)
+    private suspend fun fetch(k: K): Info? = try {
+        get(k)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         null
     }
+
+    private companion object {
+        val NONE = Any()
+    }
 }
+
+/** The Match of the Day's poster (SB-2083): once per match. */
+internal fun motdPoster(api: MtApi) = StoryPoster<Int>(
+    get = { id -> api.instagramMotdStory(id).let { StoryPoster.Info(it.available, it.postedAt) } },
+    post = { id -> api.postInstagramMotdStory(id).postedAt },
+    once = true,
+)
+
+/** A bracket's poster (SB-2089): posted again as results come in. */
+internal fun bracketPoster(api: MtApi, tournamentId: Int) = StoryPoster<InstagramBracketRequest>(
+    get = { b ->
+        api.instagramBracket(tournamentId, b.ageGroupId, b.group).let { StoryPoster.Info(it.available, it.lastPostedAt) }
+    },
+    post = { b -> api.postInstagramBracket(tournamentId, b).postedAt },
+    once = false,
+)
 
 /**
  * Sits under Share while the Match of the Day card is chosen. Shown only to
@@ -140,32 +170,38 @@ class InstagramMotdPoster(
  * server draws the same template, with no photo (the app adds none).
  */
 @Composable
-internal fun InstagramMotdPost(
-    api: MtApi,
-    matchId: Int,
+internal fun InstagramMotdPost(api: MtApi, matchId: Int, modifier: Modifier = Modifier) {
+    val poster = remember(api) { motdPoster(api) }
+    LaunchedEffect(poster, matchId) { poster.load(matchId) }
+    StoryPostControls(poster, InstagramMotd.CONFIRM, modifier)
+}
+
+/** "Post to Instagram Story", its confirm, what happened, and when it last posted. */
+@Composable
+internal fun <K> StoryPostControls(
+    poster: StoryPoster<K>,
+    confirmText: String,
     modifier: Modifier = Modifier,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
-    val poster = remember(api) {
-        InstagramMotdPoster(get = api::instagramMotdStory, post = api::postInstagramMotdStory)
-    }
     val scope = rememberCoroutineScope()
     val ui by poster.ui.collectAsState()
-    LaunchedEffect(poster, matchId) { poster.load(matchId) }
     if (!ui.shown) return
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val postedLine = InstagramMotd.postedLine(ui.info?.postedAt, zone)
-        when {
-            postedLine != null -> Text(
-                postedLine,
+        InstagramMotd.postedLine(ui.info?.postedAt, zone)?.let {
+            Text(
+                it,
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
             )
+        }
+        when {
+            poster.once && ui.posted -> Unit
             ui.confirming -> {
                 Text(
-                    InstagramMotd.CONFIRM,
+                    confirmText,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
@@ -194,7 +230,7 @@ internal fun InstagramMotdPost(
             else -> OutlinedButton(
                 onClick = poster::ask,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) { Text("Post to Instagram Story") }
+            ) { Text(if (ui.posted) "Post to Instagram Story again" else "Post to Instagram Story") }
         }
         ui.error?.let {
             Text(

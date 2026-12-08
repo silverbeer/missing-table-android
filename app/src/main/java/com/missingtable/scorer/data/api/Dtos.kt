@@ -235,6 +235,24 @@ data class InstagramMotdResult(
     @SerialName("posted_at") val postedAt: String? = null,
 )
 
+/** A bracket's Story (SB-2089, backend SB-2088). */
+@Serializable
+data class InstagramBracketInfo(
+    val available: Boolean = false,
+    /** "U16 · GA Cup Qualifier Bracket C" */
+    val subject: String? = null,
+    @SerialName("last_posted_at") val lastPostedAt: String? = null,
+    /** A bracket match the card is drawn from; any one draws the same card. */
+    val anchor: InstagramDayAnchor? = null,
+)
+
+/** Which bracket: the GET's query, the POST's body. */
+@Serializable
+data class InstagramBracketRequest(
+    @SerialName("age_group_id") val ageGroupId: Int,
+    val group: String,
+)
+
 @Serializable
 data class RosterResponse(
     val roster: List<RosterPlayer> = emptyList(),

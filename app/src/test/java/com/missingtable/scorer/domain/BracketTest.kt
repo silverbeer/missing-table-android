@@ -163,4 +163,22 @@ class BracketTest {
         assertEquals(FestTab.MATCHES, FestTab.of(conferences = false, bracket = false))
         assertEquals(FestTab.BRACKET, FestTab.of(conferences = false, bracket = true))
     }
+
+    // ── The share card (SB-2089) ─────────────────────────────────────────────
+
+    @Test
+    fun `card is drawn from the first bracket-round match`() {
+        val list = listOf(m(1, "third_place", 1, 2), m(2, "semifinal", 3, 4), m(3, "final", 5, 6))
+        assertEquals(2, Bracket.cardMatch(list)?.id)
+        assertNull(Bracket.cardMatch(listOf(m(1, "group_stage", 1, 2))))
+    }
+
+    @Test
+    fun `subject and file name`() {
+        assertEquals("U16 · GA Cup Qualifier Bracket C", Bracket.subject("U16", "GA Cup Qualifier Bracket C"))
+        assertEquals("GA Cup", Bracket.subject("Unknown", "GA Cup"))
+        assertEquals("GA Cup", Bracket.subject(null, "GA Cup"))
+        assertEquals("u16-ga-cup-qualifier-bracket-c.png", Bracket.fileName("U16 · GA Cup Qualifier Bracket C"))
+        assertEquals("bracket.png", Bracket.fileName("·"))
+    }
 }

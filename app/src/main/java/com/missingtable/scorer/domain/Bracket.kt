@@ -151,4 +151,23 @@ object Bracket {
         "cancelled" -> "Cancelled"
         else -> null
     }
+
+    // ── The share card (SB-2089, web SB-2088) ───────────────────────────────
+
+    /** The server's bracket card, 9:16. Drawn from any match of the bracket. */
+    const val CARD_TEMPLATE = "bracket-story"
+
+    /** A match to draw the card from: the first on a bracket round, as the server picks. */
+    fun cardMatch(matches: List<TournamentMatch>): TournamentMatch? {
+        val rounds = Round.entries.map { it.key }.toSet()
+        return matches.firstOrNull { it.tournamentRound in rounds }
+    }
+
+    /** "U16 · GA Cup Qualifier Bracket C", as the server names it. */
+    fun subject(ageGroup: String?, group: String): String =
+        if (!ageGroup.isNullOrBlank() && ageGroup != "Unknown") "$ageGroup · $group" else group
+
+    /** "u16-ga-cup-qualifier-bracket-c.png" */
+    fun fileName(subject: String): String =
+        subject.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "bracket" } + ".png"
 }

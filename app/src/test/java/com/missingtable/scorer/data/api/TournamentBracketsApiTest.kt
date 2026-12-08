@@ -64,4 +64,27 @@ class TournamentBracketsApiTest {
         assertEquals("GA Cup Qualifier Bracket C", url.queryParameter("group"))
         assertEquals("200", url.queryParameter("limit"))
     }
+
+    @Test
+    fun `instagram bracket GET and POST`() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"available":true,"subject":"U16 · GA Cup","last_posted_at":null,"anchor":{"match_id":77,"side":"home"}}""",
+            ),
+        )
+        val info = api.instagramBracket(42, 3, "GA Cup")
+        val get = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("GET", get.method)
+        assertEquals("/api/tournaments/42/instagram-bracket?age_group_id=3&group=GA%20Cup", get.path)
+        assertEquals(true, info.available)
+        assertEquals(77, info.anchor?.matchId)
+
+        server.enqueue(MockResponse().setBody("""{"media_id":"m1","posted_at":"2026-12-08T23:00:00Z"}"""))
+        val r = api.postInstagramBracket(42, InstagramBracketRequest(3, "GA Cup"))
+        val post = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("POST", post.method)
+        assertEquals("/api/tournaments/42/instagram-bracket", post.path)
+        assertEquals("""{"age_group_id":3,"group":"GA Cup"}""", post.body.readUtf8())
+        assertEquals("2026-12-08T23:00:00Z", r.postedAt)
+    }
 }

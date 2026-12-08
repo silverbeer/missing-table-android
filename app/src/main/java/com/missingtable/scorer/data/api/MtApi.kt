@@ -260,6 +260,30 @@ interface MtApi {
     @GET("api/tournaments/{id}/brackets")
     suspend fun tournamentBrackets(@Path("id") tournamentId: Int): TournamentBrackets
 
+    /**
+     * Whether this viewer may post this bracket's card to the Story, and when
+     * it last did (SB-2089, backend SB-2088). `available` is false for
+     * non-admins and for a bracket with no matches.
+     */
+    @GET("api/tournaments/{id}/instagram-bracket")
+    suspend fun instagramBracket(
+        @Path("id") tournamentId: Int,
+        @Query("age_group_id") ageGroupId: Int,
+        @Query("group") group: String,
+    ): InstagramBracketInfo
+
+    /**
+     * Post the bracket's card (`bracket-story`) to the Story. Online only,
+     * never queued. Errors carry a plain `detail`: 403, 404, 409 (posted in
+     * the last ten minutes), 429, 502, 503.
+     */
+    @retrofit2.http.Headers("${ReadTimeout.HEADER}: 60")
+    @POST("api/tournaments/{id}/instagram-bracket")
+    suspend fun postInstagramBracket(
+        @Path("id") tournamentId: Int,
+        @Body body: InstagramBracketRequest,
+    ): InstagramMotdResult
+
     @GET("api/tournaments/{id}/motd")
     suspend fun tournamentMotd(
         @Path("id") tournamentId: Int,
