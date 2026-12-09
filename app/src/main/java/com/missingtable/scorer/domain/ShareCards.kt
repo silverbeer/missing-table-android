@@ -60,6 +60,18 @@ object ShareCards {
             )
         }
 
+    const val PREVIEW = "preview"
+    const val RESULT = "result"
+
+    /**
+     * The Fest Story card shows the matchup (preview) or the score (result).
+     * As on the web, the choice is offered once the match is completed.
+     */
+    fun canPickMode(m: MatchSummary): Boolean = m.matchStatus == "completed"
+
+    /** The mode the sheet opens on: the result once completed, else the preview. */
+    fun initialMode(m: MatchSummary): String = if (canPickMode(m)) RESULT else PREVIEW
+
     /** The card the sheet opens on: the pick's own, else the first offered. */
     fun initial(offered: List<Template>): Template = offered.firstOrNull { it == FEST_MOTD } ?: offered.first()
 

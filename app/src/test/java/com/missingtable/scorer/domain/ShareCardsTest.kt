@@ -11,8 +11,14 @@ import org.junit.Test
 /** SB-2009: which share cards a match gets, mirroring the web's share modal. */
 class ShareCardsTest {
 
-    private fun m(tournament: String? = null, round: String? = null, id: Int = 501) = MatchSummary(
+    private fun m(
+        tournament: String? = null,
+        round: String? = null,
+        id: Int = 501,
+        status: String? = null,
+    ) = MatchSummary(
         id = id,
+        matchStatus = status,
         matchDate = "2026-12-04",
         homeTeamId = 1,
         awayTeamId = 2,
@@ -95,5 +101,21 @@ class ShareCardsTest {
         assertEquals("The card took too long to draw. Try again.", ShareCards.failure(504, null))
         assertEquals("Share cards are unavailable right now. Try again in a minute.", ShareCards.failure(503, null))
         assertEquals("Couldn't load the card. Check your connection and try again.", ShareCards.failure(null, null))
+    }
+
+    // ── The Fest Story card's mode (SB-2100) ────────────────────────────────
+
+    @Test fun `a completed match opens on the result and can switch`() {
+        val done = m("2026 MLS NEXT Fest", status = "completed")
+        assertTrue(ShareCards.canPickMode(done))
+        assertEquals(ShareCards.RESULT, ShareCards.initialMode(done))
+    }
+
+    @Test fun `a scheduled match is preview only`() {
+        val later = m("2026 MLS NEXT Fest", status = "scheduled")
+        assertFalse(ShareCards.canPickMode(later))
+        assertEquals(ShareCards.PREVIEW, ShareCards.initialMode(later))
+        // No status is not completed.
+        assertEquals(ShareCards.PREVIEW, ShareCards.initialMode(fest))
     }
 }

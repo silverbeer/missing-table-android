@@ -231,6 +231,8 @@ interface MtApi {
         @Path("id") matchId: Int,
         @Query("template") template: String,
         @Query("side") side: String? = null,
+        /** preview or result; null: the card's own, by match status. */
+        @Query("mode") mode: String? = null,
     ): okhttp3.ResponseBody
 
     /**
@@ -250,6 +252,30 @@ interface MtApi {
     @retrofit2.http.Headers("${ReadTimeout.HEADER}: 60")
     @POST("api/matches/{id}/instagram-motd-story")
     suspend fun postInstagramMotdStory(@Path("id") matchId: Int): InstagramMotdResult
+
+    /**
+     * Whether this viewer may post this Fest match's Story card in [mode]
+     * (preview or result) to the @getmissingtable Story, and when that mode
+     * last posted (SB-2100, backend SB-2099). `available` is false for
+     * non-admins, a non-Fest or test match, and a result with no score.
+     */
+    @GET("api/matches/{id}/instagram-story")
+    suspend fun instagramMatchStory(
+        @Path("id") matchId: Int,
+        @Query("mode") mode: String,
+    ): InstagramMotdInfo
+
+    /**
+     * Post a Fest match's Story card in a mode. Online only, never queued.
+     * Errors carry a plain `detail`: 403, 404, 409 (same mode within ten
+     * minutes), 429, 502, 503.
+     */
+    @retrofit2.http.Headers("${ReadTimeout.HEADER}: 60")
+    @POST("api/matches/{id}/instagram-story")
+    suspend fun postInstagramMatchStory(
+        @Path("id") matchId: Int,
+        @Body body: InstagramMatchStoryRequest,
+    ): InstagramMotdResult
 
     /**
      * A tournament's knockout brackets (SB-2090, web SB-1986): one per age
