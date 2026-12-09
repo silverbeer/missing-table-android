@@ -63,6 +63,8 @@ internal fun ConferenceStandingsView(
     initialAgeGroupId: Int?,
     initialLeague: String?,
     myTeamId: Int?,
+    // The match list's chosen conference: lit first in an Instagram post (SB-2104).
+    initialConferenceId: Int? = null,
 ) {
     var league by rememberSaveable(tournamentId) { mutableStateOf(ConferenceTable.initialLeague(initialLeague)) }
     var ageGroupId by rememberSaveable(tournamentId) { mutableStateOf(initialAgeGroupId) }
@@ -128,7 +130,21 @@ internal fun ConferenceStandingsView(
                     )
                 }
             }
-            else -> StandingsTable(d, league)
+            else -> StandingsTable(d, league) {
+                // The table as shown, to the Story, one conference lit
+                // (SB-2104). The Pro Player Pathway has no Story card.
+                if (league != "ppp") {
+                    ConferenceTableButton(
+                        api = api,
+                        tournamentId = tournamentId,
+                        ageGroupId = ageGroupId,
+                        conferences = d.conferences.filter { it.mp > 0 }
+                            .map { it.id to ConferenceTable.displayName(it.name, league) },
+                        initialConferenceId = initialConferenceId ?: d.teamConferenceId,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -136,7 +152,7 @@ internal fun ConferenceStandingsView(
 private val tabular = TextStyle(fontFeatureSettings = "tnum")
 
 @Composable
-private fun StandingsTable(d: ConferenceStandings, league: String) {
+private fun StandingsTable(d: ConferenceStandings, league: String, footer: @Composable () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
         item {
             Column(
@@ -167,6 +183,7 @@ private fun StandingsTable(d: ConferenceStandings, league: String) {
                 modifier = Modifier.padding(vertical = 10.dp),
             )
         }
+        item { footer() }
     }
 }
 

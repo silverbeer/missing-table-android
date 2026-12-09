@@ -342,6 +342,7 @@ fun FestView(
                 initialAgeGroupId = if (team != null) teamAge else ageGroupId,
                 initialLeague = selection.league,
                 myTeamId = team?.teamId,
+                initialConferenceId = selection.conferenceId,
             )
             return@Column
         }
@@ -461,6 +462,23 @@ fun FestView(
                 open = filtersOpen,
                 onToggle = { filtersOpen = !filtersOpen },
                 onChange = { selection = it },
+            )
+        }
+        // A conference's day to the Story (SB-2104): once age group, stage
+        // and conference are all chosen. Admins only; hidden otherwise.
+        val stage = selection.stage
+        val conferenceId = selection.conferenceId
+        val age = ageGroupId
+        val onDay = day
+        if (stage != null && conferenceId != null && age != null && onDay != null) {
+            ConferenceDayButton(
+                api = api,
+                tournamentId = tournamentId,
+                ageGroupId = age,
+                stage = stage,
+                conferenceId = conferenceId,
+                date = onDay,
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
         }

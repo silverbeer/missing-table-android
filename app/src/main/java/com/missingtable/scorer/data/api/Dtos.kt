@@ -239,6 +239,48 @@ data class InstagramMotdResult(
 @Serializable
 data class InstagramMatchStoryRequest(val mode: String)
 
+/**
+ * A Fest conference's day as a Story (SB-2104, backend SB-2102): one age
+ * group, stage and conference on one day, as the schedule or the results.
+ */
+@Serializable
+data class InstagramConferenceDayInfo(
+    val available: Boolean = false,
+    val subject: String? = null,
+    @SerialName("last_posted_at") val lastPostedAt: String? = null,
+    val anchor: InstagramDayAnchor? = null,
+)
+
+@Serializable
+data class InstagramConferenceDayRequest(
+    @SerialName("age_group_id") val ageGroupId: Int,
+    val stage: String,
+    @SerialName("conference_id") val conferenceId: Int,
+    val date: String,
+    /** "schedule" or "results". */
+    val mode: String,
+)
+
+/**
+ * A conference's cross-conference table as a Story (SB-2104, backend
+ * SB-2103). [template] is the card that posts: one age group, or all ages.
+ */
+@Serializable
+data class InstagramConferenceTableInfo(
+    val available: Boolean = false,
+    val subject: String? = null,
+    val template: String? = null,
+    @SerialName("last_posted_at") val lastPostedAt: String? = null,
+    val anchor: InstagramDayAnchor? = null,
+)
+
+@Serializable
+data class InstagramConferenceTableRequest(
+    @SerialName("conference_id") val conferenceId: Int,
+    /** Null: every age group. */
+    @SerialName("age_group_id") val ageGroupId: Int? = null,
+)
+
 /** A bracket's Story (SB-2089, backend SB-2088). */
 @Serializable
 data class InstagramBracketInfo(
