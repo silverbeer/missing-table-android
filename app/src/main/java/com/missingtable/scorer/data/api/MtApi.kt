@@ -278,6 +278,47 @@ interface MtApi {
     ): InstagramMotdResult
 
     /**
+     * Whether this viewer may post a Fest conference's day to the Story, in
+     * [mode] (schedule or results), and what (SB-2104, backend SB-2102).
+     */
+    @GET("api/tournaments/{id}/instagram-conference-day")
+    suspend fun instagramConferenceDay(
+        @Path("id") tournamentId: Int,
+        @Query("age_group_id") ageGroupId: Int,
+        @Query("stage") stage: String,
+        @Query("conference_id") conferenceId: Int,
+        @Query("date") date: String,
+        @Query("mode") mode: String,
+    ): InstagramConferenceDayInfo
+
+    /** Post a conference's day. Online only, never queued. */
+    @retrofit2.http.Headers("${ReadTimeout.HEADER}: 60")
+    @POST("api/tournaments/{id}/instagram-conference-day")
+    suspend fun postInstagramConferenceDay(
+        @Path("id") tournamentId: Int,
+        @Body body: InstagramConferenceDayRequest,
+    ): InstagramMotdResult
+
+    /**
+     * Whether this viewer may post a conference's cross-conference table to
+     * the Story, at one age group or all ages (SB-2104, backend SB-2103).
+     */
+    @GET("api/tournaments/{id}/instagram-conference-table")
+    suspend fun instagramConferenceTable(
+        @Path("id") tournamentId: Int,
+        @Query("conference_id") conferenceId: Int,
+        @Query("age_group_id") ageGroupId: Int? = null,
+    ): InstagramConferenceTableInfo
+
+    /** Post a conference table. Online only, never queued. */
+    @retrofit2.http.Headers("${ReadTimeout.HEADER}: 60")
+    @POST("api/tournaments/{id}/instagram-conference-table")
+    suspend fun postInstagramConferenceTable(
+        @Path("id") tournamentId: Int,
+        @Body body: InstagramConferenceTableRequest,
+    ): InstagramMotdResult
+
+    /**
      * A tournament's knockout brackets (SB-2090, web SB-1986): one per age
      * group and `tournament_group` with matches on knockout rounds. Load one
      * bracket's matches with [tournamentMatches] (`age_group_id` + `group`).
