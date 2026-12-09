@@ -70,18 +70,26 @@ fun ShareCardSheet(container: AppContainer, match: MatchSummary, onDismiss: () -
     // A pick that arrives late leads, unless the user already chose.
     LaunchedEffect(offered) { if (!chosen) template = ShareCards.initial(offered) }
     var side by remember(match.id) { mutableStateOf("home") }
+    // The Fest Story card's face, preview or result (SB-2100).
+    var mode by remember(match.id) { mutableStateOf(ShareCards.initialMode(match)) }
+    val festStory = template == ShareCards.FEST
 
     val cards = remember(match.id) { mutableStateMapOf<String, ByteArray>() }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    val key = template.value + if (template.teamCard) ":$side" else ""
+    val key = template.value + (if (template.teamCard) ":$side" else "") + (if (festStory) ":$mode" else "")
 
     LaunchedEffect(key, attempt) {
         error = null
         if (cards.containsKey(key)) return@LaunchedEffect
         runCatching {
             withContext(Dispatchers.IO) {
-                container.api.shareCard(match.id, template.value, side.takeIf { template.teamCard }).use { it.bytes() }
+                container.api.shareCard(
+                    match.id,
+                    template.value,
+                    side.takeIf { template.teamCard },
+                    mode.takeIf { festStory },
+                ).use { it.bytes() }
             }
         }
             .onSuccess { cards[key] = it }
@@ -127,6 +135,18 @@ fun ShareCardSheet(container: AppContainer, match: MatchSummary, onDismiss: () -
                     }
                 }
             }
+            if (festStory && ShareCards.canPickMode(match)) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(ShareCards.PREVIEW to "Preview", ShareCards.RESULT to "Result").forEachIndexed { i, (value, name) ->
+                        SegmentedButton(
+                            selected = mode == value,
+                            onClick = { mode = value },
+                            shape = SegmentedButtonDefaults.itemShape(i, 2),
+                            label = { Text(name) },
+                        )
+                    }
+                }
+            }
             Box(Modifier.fillMaxWidth().height(380.dp), contentAlignment = Alignment.Center) {
                 when {
                     bitmap != null -> Image(
@@ -163,6 +183,10 @@ fun ShareCardSheet(container: AppContainer, match: MatchSummary, onDismiss: () -
             // SB-2083: admins post this card to the MissingTable Story.
             if (template == ShareCards.FEST_MOTD) {
                 InstagramMotdPost(container.api, match.id)
+            }
+            // SB-2100: admins post any Fest match's Story card, in this mode.
+            if (festStory) {
+                InstagramMatchStoryPost(container.api, match.id, mode)
             }
         }
     }

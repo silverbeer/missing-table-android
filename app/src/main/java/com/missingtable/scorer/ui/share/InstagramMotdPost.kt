@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.data.api.InstagramBracketRequest
+import com.missingtable.scorer.data.api.InstagramMatchStoryRequest
 import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.domain.InstagramMotd
 import com.missingtable.scorer.domain.ShareCards
@@ -155,6 +156,15 @@ internal fun motdPoster(api: MtApi) = StoryPoster<Int>(
     once = true,
 )
 
+/** A Fest match's Story card in one mode (SB-2100): posted again as the score moves. */
+internal data class MatchStoryKey(val matchId: Int, val mode: String)
+
+internal fun matchStoryPoster(api: MtApi) = StoryPoster<MatchStoryKey>(
+    get = { k -> api.instagramMatchStory(k.matchId, k.mode).let { StoryPoster.Info(it.available, it.postedAt) } },
+    post = { k -> api.postInstagramMatchStory(k.matchId, InstagramMatchStoryRequest(k.mode)).postedAt },
+    once = false,
+)
+
 /** A bracket's poster (SB-2089): posted again as results come in. */
 internal fun bracketPoster(api: MtApi, tournamentId: Int) = StoryPoster<InstagramBracketRequest>(
     get = { b ->
@@ -174,6 +184,23 @@ internal fun InstagramMotdPost(api: MtApi, matchId: Int, modifier: Modifier = Mo
     val poster = remember(api) { motdPoster(api) }
     LaunchedEffect(poster, matchId) { poster.load(matchId) }
     StoryPostControls(poster, InstagramMotd.CONFIRM, modifier)
+}
+
+/**
+ * Sits under Share while the Fest Story card is chosen (SB-2100): any Fest
+ * match, in the sheet's mode. Shown only to a viewer the server lets post
+ * it; the card above is the preview.
+ */
+@Composable
+internal fun InstagramMatchStoryPost(api: MtApi, matchId: Int, mode: String, modifier: Modifier = Modifier) {
+    val poster = remember(api) { matchStoryPoster(api) }
+    LaunchedEffect(poster, matchId, mode) { poster.load(MatchStoryKey(matchId, mode)) }
+    val confirm = if (mode == ShareCards.RESULT) {
+        "Post this result card to the MissingTable Instagram Story?"
+    } else {
+        "Post this preview card to the MissingTable Instagram Story?"
+    }
+    StoryPostControls(poster, confirm, modifier)
 }
 
 /** "Post to Instagram Story", its confirm, what happened, and when it last posted. */

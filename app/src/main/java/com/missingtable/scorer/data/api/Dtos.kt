@@ -235,6 +235,10 @@ data class InstagramMotdResult(
     @SerialName("posted_at") val postedAt: String? = null,
 )
 
+/** A Fest match's Story card in one mode, preview or result (SB-2100, backend SB-2099). */
+@Serializable
+data class InstagramMatchStoryRequest(val mode: String)
+
 /** A bracket's Story (SB-2089, backend SB-2088). */
 @Serializable
 data class InstagramBracketInfo(
