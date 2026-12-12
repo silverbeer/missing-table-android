@@ -163,15 +163,25 @@ private fun StandingsTable(d: ConferenceStandings, league: String, footer: @Comp
                 TableRow(
                     rank = "#",
                     name = "Conference",
-                    cells = listOf("MP", "W", "D", "L", "GD", "PPG"),
+                    cells = ConferenceTable.headers(d.shootoutPoints),
                     header = true,
                     mine = false,
                     modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)),
                 )
                 d.conferences.forEachIndexed { i, row ->
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ConferenceRow(row, i, league, mine = row.id == d.teamConferenceId)
+                    ConferenceRow(row, i, league, mine = row.id == d.teamConferenceId, shootouts = d.shootoutPoints)
                 }
+            }
+        }
+        if (d.shootoutPoints) {
+            item {
+                Text(
+                    ConferenceTable.SHOOTOUT_NOTE,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
             }
         }
         item {
@@ -188,18 +198,18 @@ private fun StandingsTable(d: ConferenceStandings, league: String, footer: @Comp
 }
 
 @Composable
-private fun ConferenceRow(row: ConferenceStandingRow, index: Int, league: String, mine: Boolean) {
+private fun ConferenceRow(row: ConferenceStandingRow, index: Int, league: String, mine: Boolean, shootouts: Boolean) {
     TableRow(
         rank = ConferenceTable.rank(row, index),
         name = ConferenceTable.displayName(row.name, league),
-        cells = listOf("${row.mp}", "${row.w}", "${row.d}", "${row.l}", ConferenceTable.gd(row), ConferenceTable.ppg(row)),
+        cells = ConferenceTable.cells(row, shootouts),
         header = false,
         mine = mine,
         modifier = if (mine) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier,
     )
 }
 
-/** One row of the table: rank, name (takes the rest), then fixed-width stat cells; PPG last and bold. */
+/** One row of the table: rank, name (takes the rest), then fixed-width stat cells; PPM last and bold. */
 @Composable
 private fun TableRow(
     rank: String,

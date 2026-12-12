@@ -71,4 +71,32 @@ class ConferenceTableTest {
         assertEquals(6, r.coverage!!.otherLeague)
         assertEquals(1, r.teamConferenceId)
     }
+
+    // SB-2125: Fest scores shootouts 2/1 (SB-2122); the table says so, as on the web.
+    @Test fun `the ranking column is PPM`() {
+        assertEquals("PPM", ConferenceTable.headers(false).last())
+        assertEquals("PPM", ConferenceTable.headers(true).last())
+    }
+
+    @Test fun `shootout scoring adds PKW and PKL after L`() {
+        assertEquals(listOf("MP", "W", "D", "L", "GD", "PPM"), ConferenceTable.headers(false))
+        assertEquals(listOf("MP", "W", "D", "L", "PKW", "PKL", "GD", "PPM"), ConferenceTable.headers(true))
+        val row = ConferenceStandingRow(id = 1, mp = 5, w = 2, d = 2, l = 1, sw = 1, sl = 1, gd = 3, ppg = 1.8)
+        assertEquals(listOf("5", "2", "2", "1", "1", "1", "+3", "1.80"), ConferenceTable.cells(row, true))
+        assertEquals(listOf("5", "2", "2", "1", "+3", "1.80"), ConferenceTable.cells(row, false))
+        assertEquals(ConferenceTable.headers(true).size, ConferenceTable.cells(row, true).size)
+    }
+
+    @Test fun `the payload's shootout flag and counts decode, and default off`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val on = json.decodeFromString<ConferenceStandings>(
+            """{"shootout_points": true, "conferences": [{"id": 1, "mp": 3, "w": 1, "d": 2, "l": 0, "sw": 2, "sl": 0, "ppg": 2.33}]}""",
+        )
+        assertEquals(true, on.shootoutPoints)
+        assertEquals(2, on.conferences[0].sw)
+        assertEquals(0, on.conferences[0].sl)
+        val older = json.decodeFromString<ConferenceStandings>("""{"conferences": [{"id": 1}]}""")
+        assertEquals(false, older.shootoutPoints)
+        assertEquals(0, older.conferences[0].sw)
+    }
 }

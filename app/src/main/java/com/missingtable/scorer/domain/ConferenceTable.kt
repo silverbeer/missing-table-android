@@ -36,6 +36,26 @@ object ConferenceTable {
 
     fun gd(row: ConferenceStandingRow): String = if (row.gd > 0) "+${row.gd}" else "${row.gd}"
 
+    /**
+     * The table's columns, as on the web (SB-1971). The ranking column is
+     * points per match, "PPM" (SB-2112). With shootout scoring on (MLS NEXT
+     * Fest, SB-2122) PKW / PKL follow L: shootouts won and lost, each also a
+     * draw in D (SB-2125).
+     */
+    fun headers(shootouts: Boolean): List<String> =
+        if (shootouts) listOf("MP", "W", "D", "L", "PKW", "PKL", "GD", "PPM")
+        else listOf("MP", "W", "D", "L", "GD", "PPM")
+
+    /** One conference's cells, in [headers] order. */
+    fun cells(row: ConferenceStandingRow, shootouts: Boolean): List<String> =
+        if (shootouts) listOf("${row.mp}", "${row.w}", "${row.d}", "${row.l}", "${row.sw}", "${row.sl}", gd(row), ppg(row))
+        else listOf("${row.mp}", "${row.w}", "${row.d}", "${row.l}", gd(row), ppg(row))
+
+    /** The web's note under the table when shootouts score (SB-2122). */
+    const val SHOOTOUT_NOTE =
+        "A match level after regulation goes to penalties: shootout winner 2 pts, " +
+            "loser 1. Counted as a draw in D; PKW / PKL say which way it went."
+
     /** A rank only for a conference that has played: no matches, no place. */
     fun rank(row: ConferenceStandingRow, index: Int): String = if (row.mp > 0) "${index + 1}" else ""
 
