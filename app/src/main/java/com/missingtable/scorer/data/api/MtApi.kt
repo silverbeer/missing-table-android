@@ -44,7 +44,9 @@ interface MtApi {
      * Correct the half length after kickoff (SB-678). start_first_half is
      * idempotent, so the clock endpoint cannot revise it — this is the only
      * route. Online-only: unlike scoring actions it is not queued, because a
-     * correction is not time-critical the way a goal is.
+     * correction is not time-critical the way a goal is. Also marks a match
+     * postponed from the live screen (SB-2119), online-only for the same
+     * reason: the web does it through this route too.
      */
     @PATCH("api/matches/{id}")
     suspend fun patchMatch(@Path("id") matchId: Int, @Body body: MatchPatchRequest)
@@ -447,6 +449,27 @@ interface MtApi {
         @Path("id") matchId: Int,
         @Body body: InstagramStoriesRequest,
     ): InstagramStoriesState
+
+    /**
+     * The final-score Instagram post's preview (SB-2119, backend SB-2038):
+     * caption, suggested hashtags, card templates. 403 when the caller may
+     * not post, 404 no match.
+     */
+    @GET("api/matches/{id}/live/instagram-final")
+    suspend fun instagramFinal(@Path("id") matchId: Int): InstagramFinalDraft
+
+    /**
+     * Publish the final-score card with the hashtags the scorer approved.
+     * Online only, never queued; the server draws and posts it, so this reads
+     * for longer. Errors carry a plain `detail`: 403, 409 (already posted),
+     * 422 (bad hashtag), 429, 502, 503.
+     */
+    @retrofit2.http.Headers("${ReadTimeout.HEADER}: 60")
+    @POST("api/matches/{id}/live/instagram-final")
+    suspend fun postInstagramFinal(
+        @Path("id") matchId: Int,
+        @Body body: InstagramFinalRequest,
+    ): InstagramFinalResult
 
     @POST("api/matches/{id}/live/reopen")
     suspend fun reopenMatch(@Path("id") matchId: Int): JsonObject
