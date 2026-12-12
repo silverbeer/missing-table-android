@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -66,6 +67,12 @@ data class SubTeam(
     /** position code -> player id currently in that slot; null = no lineup saved. */
     val pitch: Map<String, Int>?,
     val roster: List<RosterPlayer>,
+    /** Players sent off (SB-2117): never offered to come on. */
+    val sentOff: Set<Int> = emptySet(),
+    /** Slots a sending-off emptied (position code -> player sent off); they stay empty. */
+    val vacated: Map<String, Int> = emptyMap(),
+    /** Ruled not eligible for this match (SB-2117): not in the squad, so not on the bench. */
+    val ineligible: Set<Int> = emptySet(),
 )
 
 /**
@@ -186,15 +193,25 @@ fun SubPanel(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (team.vacated.isNotEmpty()) {
+            // A sending-off (SB-2117): the team plays short, and says so.
+            Text(
+                "${shown.size} on the pitch — sent off: " +
+                    team.vacated.values.joinToString(", ") { byId[it].tag() },
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Spacer(Modifier.height(6.dp))
 
         val slots = Formations.presets[team.formation]
-        if (slots != null && shown.keys.all { code -> slots.any { it.code == code } }) {
-            PitchSlots(slots, shown, marks, byId, onTap = { pickSlot = it })
+        if (slots != null && (shown.keys + team.vacated.keys).all { code -> slots.any { it.code == code } }) {
+            PitchSlots(slots, shown, team.vacated, marks, byId, onTap = { pickSlot = it })
         } else {
             // A formation this app doesn't draw (saved on the web):
             // same data, as a list.
-            SlotList(shown, marks, byId, onTap = { pickSlot = it })
+            SlotList(shown, team.vacated, marks, byId, onTap = { pickSlot = it })
         }
 
         val net = OnPitch.net(pitch, staged)
@@ -205,6 +222,8 @@ fun SubPanel(
                     when (change) {
                         is OnPitch.Sub -> "${byId[change.inId].tag()} ON for ${byId[change.outId].tag()}"
                         is OnPitch.Move -> "${byId[change.playerId].tag()} → ${change.position}"
+                        // Never staged: sendings-off are card events.
+                        is OnPitch.SentOff -> "${byId[change.playerId].tag()} sent off"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -226,7 +245,10 @@ fun SubPanel(
             Column {
                 PlayerPickSheet(
                     title = "ON for ${byId[stagedSub?.outId ?: here].tag()} ($slot)",
-                    players = team.roster.filter { it.id !in shown.values },
+                    // Not a sent-off player (SB-2117), nor one ruled out of this match.
+                    players = team.roster.filter {
+                        it.id !in shown.values && it.id !in team.sentOff && it.id !in team.ineligible
+                    },
                     extraOption = stagedSub?.let { "UNDO — keep ${byId[it.outId].tag()}" },
                     onExtra = { set(OnPitch.unstageSub(staged, pitch, slot)) },
                     onPick = { inn, _ ->
@@ -315,6 +337,7 @@ private fun RosterPlayer?.tag(): String =
 private fun PitchSlots(
     slots: List<Formations.Slot>,
     shown: Map<String, Int>,
+    vacated: Map<String, Int>,
     marks: Marks,
     byId: Map<Int, RosterPlayer>,
     onTap: (String) -> Unit,
@@ -329,10 +352,20 @@ private fun PitchSlots(
         val h = maxHeight
         PitchCanvas()
         slots.forEach { slot ->
-            val playerId = shown[slot.code] ?: return@forEach
+            val markerSize = 46.dp
+            val playerId = shown[slot.code]
+            if (playerId == null) {
+                vacated[slot.code]?.let { gone ->
+                    SentOffSlot(
+                        byId[gone],
+                        Modifier.offset(x = w * slot.x - 36.dp, y = h * slot.y - markerSize / 2),
+                        markerSize,
+                    )
+                }
+                return@forEach
+            }
             val player = byId[playerId]
             val swapped = slot.code in marks.cameOnFor || slot.code in marks.movedFrom
-            val markerSize = 46.dp
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -390,14 +423,74 @@ private fun PitchSlots(
     }
 }
 
+/**
+ * A slot emptied by a sending-off (SB-2117): a red marker, not tappable —
+ * nobody can be brought on into it.
+ */
+@Composable
+private fun SentOffSlot(player: RosterPlayer?, modifier: Modifier, markerSize: Dp) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier.width(72.dp)) {
+        Surface(
+            shape = CircleShape,
+            color = SentOffRed,
+            border = BorderStroke(1.dp, Color.White),
+            modifier = Modifier.size(markerSize),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    "${player?.jerseyNumber ?: "?"}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        Text(
+            "Sent off",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+private val SentOffRed = Color(0xFFC62828)
+
 @Composable
 private fun SlotList(
     shown: Map<String, Int>,
+    vacated: Map<String, Int>,
     marks: Marks,
     byId: Map<Int, RosterPlayer>,
     onTap: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        vacated.filterKeys { it !in shown }.forEach { (code, playerId) ->
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) {
+                    Text(code, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
+                    Text(
+                        "Sent off — ${byId[playerId].tag()}",
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
         shown.forEach { (code, playerId) ->
             val swapped = code in marks.cameOnFor || code in marks.movedFrom
             Surface(

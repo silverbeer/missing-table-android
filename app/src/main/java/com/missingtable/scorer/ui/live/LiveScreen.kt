@@ -265,12 +265,24 @@ fun LiveScreen(
             ?: lineups[teamId]
 
     // Who is on the pitch now, by position: the starting lineup with
-    // substitution and position-change events (SB-1352) applied oldest-first.
-    // Null when no lineup was saved.
-    fun currentPitch(teamId: Int): Map<String, Int>? {
+    // substitution and position-change events (SB-1352) and sendings-off
+    // (SB-2117) applied oldest-first. Null when no lineup was saved.
+    fun pitchNow(teamId: Int): OnPitch.Pitch? {
         val lineup = startingXi(teamId) ?: return null
         val changes = state?.let { pitchChanges(it, teamId) }.orEmpty()
-        return OnPitch.current(lineup.positions.associate { it.position to it.playerId }, changes)
+        return OnPitch.replay(lineup.positions.associate { it.position to it.playerId }, changes)
+    }
+
+    fun currentPitch(teamId: Int): Map<String, Int>? = pitchNow(teamId)?.slots
+
+    // Off the field for the rest of the match (SB-2117) — sent off, queued
+    // cards included — or ruled out of it before kickoff: never offered in a
+    // player picker.
+    fun sentOff(teamId: Int): Set<Int> = state?.let { sentOffPlayers(it, teamId) }.orEmpty()
+
+    fun pickable(teamId: Int): List<RosterPlayer> {
+        val out = sentOff(teamId) + container.suspensions.ineligible(matchId)
+        return rosters[teamId].orEmpty().filter { it.id !in out }
     }
 
     // 1s clock tick
@@ -947,7 +959,7 @@ fun LiveScreen(
             when (currentFlow) {
                 is ActionFlow.GoalPickScorer -> PlayerPickSheet(
                     title = stamped(stamp, "Who scored?"),
-                    players = rosters[currentFlow.teamId].orEmpty(),
+                    players = pickable(currentFlow.teamId),
                     allowFreeText = true,
                     onPick = { player, freeText ->
                         flow = ActionFlow.GoalPickAssist(currentFlow.teamId, player, freeText)
@@ -959,7 +971,7 @@ fun LiveScreen(
                     PlayerPickSheet(
                         title = stamped(stamp, "Assist?"),
                         players = OnPitch.assistCandidates(
-                            rosters[currentFlow.teamId].orEmpty(),
+                            pickable(currentFlow.teamId),
                             { it.id },
                             pitch,
                             currentFlow.scorer?.id,
@@ -1029,12 +1041,21 @@ fun LiveScreen(
 
                 is ActionFlow.CardPickPlayer -> PlayerPickSheet(
                     title = "Who got the card?",
-                    players = rosters[currentFlow.teamId].orEmpty(),
+                    players = pickable(currentFlow.teamId),
                     allowFreeText = true,
                     onPick = { player, freeText ->
                         val at = stamp
                         endFlow()
-                        act(stamped(at, "Card recorded")) {
+                        // A second yellow sends him off (SB-2117). The backend
+                        // records the red with it; posting one here would be a
+                        // second, so this only says so.
+                        val secondYellow = currentFlow.cardType == "yellow_card" &&
+                            OnPitch.isSecondYellow(
+                                pitchTimeline(s, currentFlow.teamId).map { OnPitch.Event(it.eventType, it.playerId) },
+                                player?.id,
+                            )
+                        val label = if (secondYellow) "Sent off (2nd yellow) — ${player?.label}" else "Card recorded"
+                        act(stamped(at, label)) {
                             repo.enqueueCard(
                                 matchId,
                                 CardRequest(
@@ -1061,12 +1082,16 @@ fun LiveScreen(
             s.homeTeamId?.let { it to s.homeTeamName },
             s.awayTeamId?.let { it to s.awayTeamName },
         ).map { (id, name) ->
+            val now = pitchNow(id)
             SubTeam(
                 id = id,
                 name = name,
                 formation = startingXi(id)?.formationName.orEmpty(),
-                pitch = currentPitch(id),
+                pitch = now?.slots,
                 roster = rosters[id].orEmpty(),
+                sentOff = sentOff(id),
+                vacated = now?.vacated.orEmpty(),
+                ineligible = container.suspensions.ineligible(matchId),
             )
         }
         if (teams.isNotEmpty()) {
@@ -1115,6 +1140,8 @@ fun LiveScreen(
                                             clientEventId = UUID.randomUUID().toString(),
                                         ),
                                     )
+                                    // Never staged: a sending-off is a card.
+                                    is OnPitch.SentOff -> {}
                                 }
                             }
                         }

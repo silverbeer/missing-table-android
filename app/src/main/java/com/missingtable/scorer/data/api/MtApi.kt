@@ -412,6 +412,13 @@ interface MtApi {
         @Body body: LineupSaveRequest,
     ): LineupResponse
 
+    /** Who [teamId] had sent off in its previous match (SB-2117); empty when nobody. */
+    @GET("api/matches/{id}/suspension-risk/{teamId}")
+    suspend fun suspensionRisk(
+        @Path("id") matchId: Int,
+        @Path("teamId") teamId: Int,
+    ): SuspensionRisk
+
     @POST("api/matches/{id}/live/goal")
     suspend fun postGoal(@Path("id") matchId: Int, @Body body: GoalRequest): JsonObject
 

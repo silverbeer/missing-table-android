@@ -8,7 +8,8 @@ package com.missingtable.scorer.domain
  * starting XI with each change applied oldest-first: an incoming player takes
  * the slot of the player they replaced, and a player moving into an occupied
  * slot swaps with whoever is there (SB-1352). Rolling subs (off, then back on
- * later) fall out of the same rule.
+ * later) fall out of the same rule. A sent-off player leaves his slot empty
+ * for the rest of the match (SB-2117): the team plays a man down.
  */
 object OnPitch {
 
@@ -20,18 +21,40 @@ object OnPitch {
     data class Move(val playerId: Int?, val position: String?) : Change
 
     /**
+     * [playerId] is sent off (SB-2117): a red, or a second yellow. His slot
+     * stays empty, and he can't come back on or be replaced. Repeats (a 2nd
+     * yellow and the red it brings) are one sending-off.
+     */
+    data class SentOff(val playerId: Int?) : Change
+
+    /** The pitch after a replay: who is where, and which slots a sending-off emptied. */
+    data class Pitch(val slots: Map<String, Int>, val vacated: Map<String, Int>)
+
+    /**
      * Apply [changes] (oldest first) to [starting] (position code -> player
      * id). A change naming a player who isn't on the pitch (bad data, or one
-     * recorded before the lineup was) is ignored rather than guessed at.
+     * recorded before the lineup was) is ignored rather than guessed at — as
+     * is any sub naming a player already sent off.
      */
-    fun current(starting: Map<String, Int>, changes: List<Change>): Map<String, Int> {
+    fun current(starting: Map<String, Int>, changes: List<Change>): Map<String, Int> =
+        replay(starting, changes).slots
+
+    /**
+     * [current], plus the slots left empty by a sending-off (position code ->
+     * the player sent off from it). A teammate moving into the empty slot
+     * moves the gap to where he came from.
+     */
+    fun replay(starting: Map<String, Int>, changes: List<Change>): Pitch {
         val slots = starting.toMutableMap()
+        val vacated = mutableMapOf<String, Int>()
+        val gone = mutableSetOf<Int>()
         fun slotOf(id: Int) = slots.entries.firstOrNull { it.value == id }?.key
         changes.forEach { change ->
             when (change) {
                 is Sub -> {
                     val out = change.outId ?: return@forEach
                     val inn = change.inId ?: return@forEach
+                    if (out in gone || inn in gone) return@forEach
                     val position = slotOf(out) ?: return@forEach
                     slots[position] = inn
                 }
@@ -42,12 +65,66 @@ object OnPitch {
                     if (from == to) return@forEach
                     val other = slots[to]
                     slots[to] = id
-                    if (other != null) slots[from] = other else slots.remove(from)
+                    if (other != null) {
+                        slots[from] = other
+                    } else {
+                        slots.remove(from)
+                        vacated.remove(to)?.let { vacated[from] = it }
+                    }
+                }
+                is SentOff -> {
+                    val id = change.playerId ?: return@forEach
+                    if (!gone.add(id)) return@forEach
+                    val position = slotOf(id) ?: return@forEach
+                    slots.remove(position)
+                    vacated[position] = id
                 }
             }
         }
-        return slots
+        return Pitch(slots, vacated)
     }
+
+    /** Everyone [changes] sent off (SB-2117), on the pitch at the time or not. */
+    fun sentOff(changes: List<Change>): Set<Int> =
+        changes.mapNotNullTo(mutableSetOf()) { (it as? SentOff)?.playerId }
+
+    /**
+     * One team's match events (oldest first) as pitch changes (SB-2117): subs
+     * and position changes as recorded, a red card or a player's second
+     * yellow as [SentOff]. Cards for an unrostered player (no id) don't touch
+     * the pitch. Other event types are skipped.
+     */
+    fun changesOf(events: List<Event>): List<Change> {
+        val yellows = mutableMapOf<Int, Int>()
+        return events.mapNotNull { e ->
+            when (e.type) {
+                "substitution" -> Sub(outId = e.playerOutId, inId = e.playerId)
+                "position_change" -> Move(playerId = e.playerId, position = e.position)
+                "red_card" -> e.playerId?.let { SentOff(it) }
+                "yellow_card" -> e.playerId?.let { id ->
+                    val n = (yellows[id] ?: 0) + 1
+                    yellows[id] = n
+                    if (n >= 2) SentOff(id) else null
+                }
+                else -> null
+            }
+        }
+    }
+
+    /** The parts of a match event [changesOf] reads. */
+    data class Event(
+        val type: String,
+        val playerId: Int? = null,
+        val playerOutId: Int? = null,
+        val position: String? = null,
+    )
+
+    /**
+     * Whether a yellow for [playerId] now would be his second, given his
+     * team's [events] so far — i.e. whether it sends him off (SB-2117).
+     */
+    fun isSecondYellow(events: List<Event>, playerId: Int?): Boolean =
+        playerId != null && events.count { it.type == "yellow_card" && it.playerId == playerId } == 1
 
     /**
      * Stage [inId] coming on at [position], on top of the changes already
