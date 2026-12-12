@@ -96,6 +96,8 @@ import com.missingtable.scorer.domain.EventStamp
 import com.missingtable.scorer.domain.HalfDuration
 import com.missingtable.scorer.domain.ClockCorrection
 import com.missingtable.scorer.domain.HalfTime
+import com.missingtable.scorer.domain.InstagramFinal
+import com.missingtable.scorer.domain.Postpone
 import com.missingtable.scorer.domain.LiveClock
 import com.missingtable.scorer.domain.MatchClock
 import com.missingtable.scorer.domain.OnPitch
@@ -196,6 +198,15 @@ fun LiveScreen(
     val storiesState by stories.state.collectAsState()
     val storiesBusy by stories.busy.collectAsState()
 
+    // The final-score Instagram post (SB-2119, web SB-2038): previewed in a
+    // sheet, online only. Opened by END MATCH once the server has the end, or
+    // from its button until it has posted.
+    val finalPoster = remember(matchId) { instagramFinalPoster(container.api, matchId) }
+    var finalPostedHere by remember { mutableStateOf(false) }
+    var openFinalOnEnd by remember { mutableStateOf(false) }
+    // Mark postponed (SB-2119): confirmed first, then an online-only PATCH.
+    var confirmPostpone by remember { mutableStateOf(false) }
+
     suspend fun refresh() {
         val storiesToken = stories.token()
         runCatching { container.api.liveState(matchId) }
@@ -220,6 +231,18 @@ fun LiveScreen(
     // window growing to the next poll.
     LaunchedEffect(pending.size) {
         if (serverState != null) refresh()
+    }
+
+    // END MATCH reached the server: offer the final-score post, as the web
+    // does once its clock call returns. Read from the server state, not the
+    // merged one, so a queued end_match doesn't open a preview of a match the
+    // server still has running.
+    LaunchedEffect(serverState?.matchEndTime) {
+        val server = serverState ?: return@LaunchedEffect
+        if (!openFinalOnEnd || server.matchEndTime == null) return@LaunchedEffect
+        openFinalOnEnd = false
+        val final = server.instagramFinal?.let { if (finalPostedHere) it.copy(posted = true) else it }
+        if (InstagramFinal.offered(final, server.matchEndTime, server.matchStatus)) finalPoster.open()
     }
 
     // Load rosters once both team ids are known. Fetch unfiltered by age
@@ -506,6 +529,12 @@ fun LiveScreen(
                                 correction = c
                             })
                         }
+                        if (menuStage != null && Postpone.offered(menuStage, s?.matchStatus)) {
+                            DropdownMenuItem(text = { Text("Mark postponed…") }, onClick = {
+                                menuOpen = false
+                                confirmPostpone = true
+                            })
+                        }
                         if (menuStage == ClockStage.ENDED) {
                             DropdownMenuItem(text = { Text("Reopen match") }, onClick = {
                                 menuOpen = false
@@ -707,6 +736,16 @@ fun LiveScreen(
                             },
                         )
                     }
+                }
+                val finalState = s.instagramFinal?.let { if (finalPostedHere) it.copy(posted = true) else it }
+                if (InstagramFinal.offered(finalState, s.matchEndTime, s.matchStatus)) {
+                    OutlinedButton(
+                        onClick = { scope.launch { finalPoster.open() } },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .heightIn(min = 48.dp),
+                    ) { Text("Preview Instagram post") }
                 }
             }
 
@@ -942,13 +981,50 @@ fun LiveScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmEnd = false
+                    openFinalOnEnd = true
                     // Full time by mistake reopens in one tap (SB-1450).
-                    act("Full time", undo = { repo.enqueueReopen(matchId) }) {
+                    act("Full time", undo = {
+                        openFinalOnEnd = false
+                        repo.enqueueReopen(matchId)
+                    }) {
                         repo.enqueueClock(matchId, ClockRequest("end_match", occurredAt = Instant.now().toString()))
                     }
                 }) { Text("End match") }
             },
             dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (confirmPostpone && s != null) {
+        AlertDialog(
+            onDismissRequest = { confirmPostpone = false },
+            title = { Text(Postpone.TITLE) },
+            text = { Text(Postpone.confirmText(s.homeTeamName, s.awayTeamName)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmPostpone = false
+                    // Online only, like the half-length correction: not
+                    // time-critical, and the web sets it the same way.
+                    scope.launch {
+                        runCatching { container.api.patchMatch(matchId, MatchPatchRequest(matchStatus = Postpone.STATUS)) }
+                            .onSuccess {
+                                refresh()
+                                snackbar.showSnackbar(Postpone.DONE)
+                            }
+                            .onFailure { snackbar.showSnackbar(Postpone.FAILED) }
+                    }
+                }) { Text("Mark postponed") }
+            },
+            dismissButton = { Button(onClick = { confirmPostpone = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (!readOnly) {
+        InstagramFinalSheet(
+            api = container.api,
+            matchId = matchId,
+            poster = finalPoster,
+            onPosted = { finalPostedHere = true },
         )
     }
 

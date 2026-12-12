@@ -152,6 +152,46 @@ data class LiveMatchState(
     // Live Instagram Stories switch (SB-2022, backend SB-2021). Null on an
     // older backend: treat that as not available.
     @SerialName("instagram_stories") val instagramStories: InstagramStoriesState? = null,
+    // The final-score post's preview (SB-2119, backend SB-2038). Null on an
+    // older backend: treat that as not available.
+    @SerialName("instagram_final") val instagramFinal: InstagramFinalState? = null,
+)
+
+/**
+ * The final-score Instagram post on the live screen (SB-2038). [available]
+ * only for the account allowed to post; [posted] once it went out.
+ */
+@Serializable
+data class InstagramFinalState(
+    val available: Boolean = false,
+    val posted: Boolean = false,
+)
+
+/**
+ * What the final-score post would say (GET .../live/instagram-final). [caption]
+ * is without tags; [hashtags] the server's suggestion, edited before posting;
+ * [mentions] only while they are switched on. [templates] is the order the
+ * card is tried in, so the preview draws the card that will post.
+ */
+@Serializable
+data class InstagramFinalDraft(
+    @SerialName("match_id") val matchId: Int? = null,
+    val caption: String? = null,
+    val hashtags: List<String> = emptyList(),
+    val mentions: List<String> = emptyList(),
+    @SerialName("mentions_enabled") val mentionsEnabled: Boolean = false,
+    @SerialName("max_hashtags") val maxHashtags: Int = 30,
+    val templates: List<String> = emptyList(),
+    val posted: Boolean = false,
+)
+
+@Serializable
+data class InstagramFinalRequest(val hashtags: List<String>)
+
+@Serializable
+data class InstagramFinalResult(
+    val posted: Boolean = false,
+    @SerialName("media_id") val mediaId: String? = null,
 )
 
 /**
@@ -919,6 +959,9 @@ data class ClockRequest(
 @Serializable
 data class MatchPatchRequest(
     @SerialName("half_duration") val halfDuration: Int? = null,
+    // "postponed" from the live screen (SB-2119). Omitted when null, so a
+    // half-length correction never touches the status.
+    @SerialName("match_status") val matchStatus: String? = null,
 )
 
 // ── Push: devices, follows, preferences (SB-1464) ────────────────────────────
