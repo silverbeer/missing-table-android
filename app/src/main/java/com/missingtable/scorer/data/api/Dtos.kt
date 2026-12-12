@@ -417,6 +417,33 @@ data class LineupResponse(
     val positions: List<LineupPosition> = emptyList(),
 )
 
+/**
+ * Who was sent off in a team's previous match at this age group (SB-2117,
+ * backend SB-2116). The lineup screen asks the scorer about each: whether a
+ * red costs the next match depends on the competition, so MT doesn't decide.
+ * An empty [players] is the normal case.
+ */
+@Serializable
+data class SuspensionRisk(
+    @SerialName("previous_match") val previousMatch: SuspensionPreviousMatch? = null,
+    val players: List<SuspensionRiskPlayer> = emptyList(),
+)
+
+@Serializable
+data class SuspensionPreviousMatch(
+    val id: Int,
+    @SerialName("match_date") val matchDate: String? = null,
+    val opponent: String? = null,
+    @SerialName("opponent_id") val opponentId: Int? = null,
+)
+
+@Serializable
+data class SuspensionRiskPlayer(
+    @SerialName("player_id") val playerId: Int,
+    @SerialName("player_name") val playerName: String? = null,
+    @SerialName("jersey_number") val jerseyNumber: Int? = null,
+)
+
 @Serializable
 data class TableResponse(
     val standings: List<StandingRow> = emptyList(),

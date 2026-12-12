@@ -24,6 +24,7 @@ import com.missingtable.scorer.data.sync.ConnectivityWatcher
 import com.missingtable.scorer.data.sync.FilterMemorySync
 import com.missingtable.scorer.data.sync.SyncEngine
 import com.missingtable.scorer.domain.NotificationIntent
+import com.missingtable.scorer.domain.SuspensionAnswers
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import kotlinx.coroutines.CoroutineScope
@@ -97,6 +98,9 @@ class AppContainer(app: Application) {
         deviceLabel = Build.MODEL.orEmpty(),
         scope = appScope,
     )
+
+    /** "Eligible after last match's red?" answers, per match, this session (SB-2117). */
+    val suspensions = SuspensionAnswers()
 
     /** Followed teams, shared by every Follow button (SB-1464). */
     val teamFollows = TeamFollows(api)

@@ -33,16 +33,24 @@ object LineupSlots {
 
     /**
      * Who is on the pitch now (SB-1504): the starting XI as the builder holds
-     * it — the freshest copy, even mid-edit — with the match's subs and moves
-     * replayed. Placeholder numbers (negative ids) have no roster row yet, so
-     * no sub can name them; they're left out until they save.
+     * it — the freshest copy, even mid-edit — with the match's subs, moves and
+     * sendings-off (SB-2117) replayed. Placeholder numbers (negative ids) have
+     * no roster row yet, so no sub can name them; they're left out until they
+     * save.
      */
     fun currentPitch(
         formation: String,
         assignments: Map<Int, Int>,
         changes: List<OnPitch.Change>,
-    ): Map<String, Int> {
+    ): Map<String, Int> = replay(formation, assignments, changes).slots
+
+    /** [currentPitch], plus the slots a sending-off left empty (SB-2117). */
+    fun replay(
+        formation: String,
+        assignments: Map<Int, Int>,
+        changes: List<OnPitch.Change>,
+    ): OnPitch.Pitch {
         val starting = positions(formation, assignments.filterValues { it > 0 }).toMap()
-        return OnPitch.current(starting, changes)
+        return OnPitch.replay(starting, changes)
     }
 }

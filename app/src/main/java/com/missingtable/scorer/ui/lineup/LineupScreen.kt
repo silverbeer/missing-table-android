@@ -89,14 +89,17 @@ import androidx.compose.runtime.mutableLongStateOf
 import com.missingtable.scorer.data.api.LiveMatchState
 import com.missingtable.scorer.data.api.PositionChangeRequest
 import com.missingtable.scorer.data.api.SubstitutionRequest
+import com.missingtable.scorer.data.api.SuspensionRisk
 import com.missingtable.scorer.domain.EventStamp
 import com.missingtable.scorer.domain.LineupSlots
 import com.missingtable.scorer.domain.LiveClock
 import com.missingtable.scorer.domain.OnPitch
+import com.missingtable.scorer.domain.Suspensions
 import com.missingtable.scorer.ui.live.OptimisticLive
 import com.missingtable.scorer.ui.live.SubPanel
 import com.missingtable.scorer.ui.live.SubTeam
 import com.missingtable.scorer.ui.live.pitchChanges
+import com.missingtable.scorer.ui.live.sentOffPlayers
 import java.util.UUID
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -237,10 +240,25 @@ fun LineupScreen(
     var confirmFormation by remember { mutableStateOf<String?>(null) }
     // Leaving the Now tab with subs staged but not recorded.
     var discardStaged by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // Sent off last match (SB-2117): who to ask about, and the answers so far
+    // (held on the container, so each player is asked once per match).
+    var suspensionRisk by remember { mutableStateOf<SuspensionRisk?>(null) }
+    var suspensionAnswered by remember { mutableStateOf(container.suspensions.answered(matchId)) }
+    var ineligible by remember { mutableStateOf(container.suspensions.ineligible(matchId)) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     val slots = Formations.presets[formation] ?: emptyList()
+
+    // Before kickoff, ask about anyone sent off in the team's last match
+    // (SB-2117). No answer, or nobody flagged, is the normal case: no dialog.
+    LaunchedEffect(matchId, teamId, alreadyStarted) {
+        suspensionRisk = null
+        if (alreadyStarted) return@LaunchedEffect
+        suspensionRisk = runCatching { container.api.suspensionRisk(matchId, teamId) }
+            .rethrowCancel()
+            .getOrNull()
+    }
 
     fun nextOpenSlot(from: Int = 0): Int {
         for (i in slots.indices) {
@@ -484,6 +502,8 @@ fun LineupScreen(
                                 clientEventId = UUID.randomUUID().toString(),
                             ),
                         )
+                        // Never staged: a sending-off is a card.
+                        is OnPitch.SentOff -> {}
                     }
                 }
             }.rethrowCancel().onSuccess {
@@ -676,8 +696,8 @@ fun LineupScreen(
 
             if (showTabs && tab == LineupTab.NOW) {
                 val changes = merged?.let { pitchChanges(it, teamId) }.orEmpty()
-                val pitch = LineupSlots.currentPitch(formation, assignments, changes)
-                    .takeIf { it.isNotEmpty() }
+                val now = LineupSlots.replay(formation, assignments, changes)
+                val pitch = now.slots.takeIf { it.isNotEmpty() }
                 val staged = stagedByTeam[teamId].orEmpty()
                 val net = pitch?.let { OnPitch.net(it, staged) }.orEmpty()
                 val open = slots.size - assignments.size
@@ -690,7 +710,12 @@ fun LineupScreen(
                     Spacer(Modifier.height(4.dp))
                 }
                 SubPanel(
-                    team = SubTeam(teamId, teamName, formation, pitch, roster),
+                    team = SubTeam(
+                        teamId, teamName, formation, pitch, roster,
+                        sentOff = merged?.let { sentOffPlayers(it, teamId) }.orEmpty(),
+                        vacated = now.vacated,
+                        ineligible = ineligible,
+                    ),
                     staged = staged,
                     onStagedChange = { next ->
                         if (staged.isEmpty() && next.isNotEmpty()) nowStamps = nowStamps + (teamId to clockNow())
@@ -907,7 +932,7 @@ fun LineupScreen(
                             }
                             val takenElsewhere = assignments
                                 .filterKeys { it != idx }.values.toSet()
-                            val available = roster.filter { it.id !in takenElsewhere }
+                            val available = roster.filter { it.id !in takenElsewhere && it.id !in ineligible }
                             // Only players who play this slot's position group. Fall
                             // back to everyone only when none fit (e.g. a roster with
                             // no positions set) so the menu never dead-ends.
@@ -992,7 +1017,7 @@ fun LineupScreen(
                 if (num !in 1..99) return
                 val existing = roster.find { it.jerseyNumber == num }
                 val id = existing?.id ?: -num
-                if (id in assignments.values) {
+                if (id in assignments.values || id in ineligible) {
                     numberInput = ""
                     return
                 }
@@ -1033,7 +1058,8 @@ fun LineupScreen(
                 Spacer(Modifier.height(8.dp))
                 val slotCode = slots.getOrNull(selectedSlot)?.code
                 val slotGroup = Positions.SLOT_TO_GROUP[slotCode]
-                val gridPlayers = roster.sortedWith(
+                // Ruled not eligible for this match (SB-2117): out of the squad.
+                val gridPlayers = roster.filter { it.id !in ineligible }.sortedWith(
                     compareByDescending<RosterPlayer> {
                         Positions.fitScore(it.positions, slotGroup)
                     }.thenBy { it.jerseyNumber ?: 999 },
@@ -1208,6 +1234,36 @@ fun LineupScreen(
                     }
                 }
             },
+        )
+    }
+
+    // One flagged player at a time, the scorer decides (SB-2117).
+    val risk = suspensionRisk
+    val ask = if (risk == null || loading || alreadyStarted) {
+        null
+    } else {
+        val squad = roster.mapTo(mutableSetOf()) { it.id } + assignments.values.filter { it > 0 }
+        Suspensions.toAsk(risk, squad, suspensionAnswered).firstOrNull()
+    }
+    if (risk != null && ask != null) {
+        fun answer(eligible: Boolean) {
+            container.suspensions.record(matchId, ask.playerId, eligible)
+            suspensionAnswered = suspensionAnswered + ask.playerId
+            if (!eligible) {
+                ineligible = ineligible + ask.playerId
+                if (ask.playerId in assignments.values) {
+                    assignments = assignments.filterValues { it != ask.playerId }
+                    dirty = true
+                }
+            }
+        }
+        AlertDialog(
+            // A decision, not a notice: dismissing it doesn't answer it.
+            onDismissRequest = {},
+            title = { Text("Sent off last match") },
+            text = { Text(Suspensions.question(ask, risk, roster.firstOrNull { it.id == ask.playerId }?.nameOnly)) },
+            confirmButton = { TextButton(onClick = { answer(true) }) { Text("Eligible") } },
+            dismissButton = { TextButton(onClick = { answer(false) }) { Text("Not eligible") } },
         )
     }
 

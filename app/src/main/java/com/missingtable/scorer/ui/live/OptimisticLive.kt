@@ -59,7 +59,17 @@ object OptimisticLive {
                 PendingAction.ActionType.CARD -> {
                     val req = json.decodeFromString<CardRequest>(p.payloadJson)
                     val who = name(rosters, req.teamId, req.playerId, req.playerName)
-                    val label = if (req.cardType == "red_card") "Red card" else "Yellow card"
+                    // A second yellow is a sending-off (SB-2117); the backend
+                    // records the red with it, so show it as one now.
+                    val secondYellow = req.cardType == "yellow_card" && OnPitch.isSecondYellow(
+                        events.filter { it.teamId == req.teamId }.map { OnPitch.Event(it.eventType, it.playerId) },
+                        req.playerId,
+                    )
+                    val label = when {
+                        req.cardType == "red_card" -> "Red card"
+                        secondYellow -> "Sent off (2nd yellow)"
+                        else -> "Yellow card"
+                    }
                     events = listOf(
                         pendingEvent(
                             p, req.cardType, req.teamId,
@@ -191,19 +201,43 @@ object OptimisticLive {
 }
 
 /**
- * [teamId]'s substitutions and position changes, oldest first — what turns
- * the starting XI into who is on the pitch now. The full pitch list when the
- * backend sends it; the capped recent list (newest first, chat included) only
- * as a fallback (SB-1370). Shared by the live screen and the lineup screen's
- * Now tab (SB-1504).
+ * [teamId]'s substitutions, position changes and sendings-off, oldest first —
+ * what turns the starting XI into who is on the pitch now. Subs and moves
+ * come from the full pitch list when the backend sends it; the capped recent
+ * list (newest first, chat included) only as a fallback (SB-1370). Shared by
+ * the live screen and the lineup screen's Now tab (SB-1504).
+ *
+ * A red card or a second yellow sends a player off (SB-2117). The pitch list
+ * carries no cards, so they come from the recent list — queued ones
+ * included, so a sending-off shows offline before it syncs.
  */
 fun pitchChanges(state: LiveMatchState, teamId: Int): List<OnPitch.Change> =
-    (state.pitchEvents ?: state.recentEvents.reversed())
+    OnPitch.changesOf(pitchTimeline(state, teamId).map { it.toPitchEvent() })
+
+/**
+ * [teamId]'s pitch-relevant events, oldest first: the pitch list (or the
+ * recent list when there is none) with the recent list's cards merged in.
+ * Server rows run in id order, queued rows (negative ids) after them in
+ * queue order.
+ */
+fun pitchTimeline(state: LiveMatchState, teamId: Int): List<MatchEvent> {
+    val pitch = state.pitchEvents ?: return state.recentEvents.reversed().filter { it.teamId == teamId }
+    val have = pitch.mapTo(mutableSetOf()) { it.id }
+    val cards = state.recentEvents.filter { it.eventType in CARD_TYPES && it.id !in have }
+    return (pitch + cards)
         .filter { it.teamId == teamId }
-        .mapNotNull {
-            when (it.eventType) {
-                "substitution" -> OnPitch.Sub(outId = it.playerOutId, inId = it.playerId)
-                "position_change" -> OnPitch.Move(playerId = it.playerId, position = it.position)
-                else -> null
-            }
-        }
+        .sortedWith(compareBy<MatchEvent>({ OptimisticLive.isPending(it) }, { kotlin.math.abs(it.id) }))
+}
+
+/** Players of [teamId] sent off so far (SB-2117), queued cards included. */
+fun sentOffPlayers(state: LiveMatchState, teamId: Int): Set<Int> =
+    OnPitch.sentOff(pitchChanges(state, teamId))
+
+private val CARD_TYPES = setOf("yellow_card", "red_card")
+
+private fun MatchEvent.toPitchEvent() = OnPitch.Event(
+    type = eventType,
+    playerId = playerId,
+    playerOutId = playerOutId,
+    position = position,
+)

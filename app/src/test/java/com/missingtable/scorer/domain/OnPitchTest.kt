@@ -150,4 +150,116 @@ class OnPitchTest {
     fun `a free-text scorer leaves the whole pitch available`() {
         assertEquals(listOf(1, 2, 9), assists(xi, scorer = null))
     }
+
+    // --- Sendings-off (SB-2117) ---
+
+    private fun yellow(id: Int?) = OnPitch.Event("yellow_card", playerId = id)
+    private fun red(id: Int?) = OnPitch.Event("red_card", playerId = id)
+    private fun sub(out: Int, inn: Int) = OnPitch.Event("substitution", playerId = inn, playerOutId = out)
+
+    @Test
+    fun `a red card empties the player's slot and the team plays a man down`() {
+        val now = OnPitch.replay(xi, OnPitch.changesOf(listOf(red(2))))
+        assertEquals(mapOf("GK" to 1, "ST" to 9), now.slots)
+        assertEquals(mapOf("LB" to 2), now.vacated)
+        assertEquals(2, now.slots.size)
+    }
+
+    @Test
+    fun `a second yellow is a sending-off`() {
+        val changes = OnPitch.changesOf(listOf(yellow(9), yellow(2), yellow(9)))
+        assertEquals(listOf(OnPitch.SentOff(9)), changes)
+        assertEquals(mapOf("GK" to 1, "LB" to 2), OnPitch.current(xi, changes))
+    }
+
+    @Test
+    fun `a single yellow leaves the player on`() {
+        val changes = OnPitch.changesOf(listOf(yellow(9)))
+        assertEquals(emptyList<OnPitch.Change>(), changes)
+        assertEquals(xi, OnPitch.current(xi, changes))
+    }
+
+    @Test
+    fun `a deleted card is not in the list, so a yellow then a deleted yellow leaves him on`() {
+        // Deleted events never reach the client's lists (server filters them,
+        // queued deletes drop them): what remains is a single yellow.
+        val remaining = listOf(yellow(9))
+        assertEquals(xi, OnPitch.current(xi, OnPitch.changesOf(remaining)))
+    }
+
+    @Test
+    fun `cards for an unrostered player do not touch the pitch`() {
+        assertEquals(emptyList<OnPitch.Change>(), OnPitch.changesOf(listOf(red(null), yellow(null), yellow(null))))
+    }
+
+    @Test
+    fun `a later sub taking the sent-off player off is ignored`() {
+        val now = OnPitch.replay(xi, OnPitch.changesOf(listOf(red(9), sub(out = 9, inn = 14))))
+        assertEquals(mapOf("GK" to 1, "LB" to 2), now.slots)
+        assertEquals(mapOf("ST" to 9), now.vacated)
+    }
+
+    @Test
+    fun `a rolling sub cannot bring a sent-off player back`() {
+        // #9 is subbed off, then shown a red on the bench, then "comes back on".
+        val changes = OnPitch.changesOf(listOf(sub(out = 9, inn = 14), red(9), sub(out = 2, inn = 9)))
+        val now = OnPitch.current(xi, changes)
+        assertEquals(mapOf("GK" to 1, "LB" to 2, "ST" to 14), now)
+        assertEquals(setOf(9), OnPitch.sentOff(changes))
+    }
+
+    @Test
+    fun `a second yellow and the red it brings are one sending-off`() {
+        val now = OnPitch.replay(xi, OnPitch.changesOf(listOf(yellow(9), yellow(9), red(9))))
+        assertEquals(mapOf("GK" to 1, "LB" to 2), now.slots)
+        assertEquals(mapOf("ST" to 9), now.vacated)
+    }
+
+    @Test
+    fun `a teammate moving into the empty slot moves the gap`() {
+        val changes = OnPitch.changesOf(listOf(red(1))) + OnPitch.Move(playerId = 2, position = "GK")
+        val now = OnPitch.replay(xi, changes)
+        assertEquals(mapOf("GK" to 2, "ST" to 9), now.slots)
+        assertEquals(mapOf("LB" to 1), now.vacated)
+    }
+
+    @Test
+    fun `the empty slot cannot be filled by a staged sub`() {
+        val pitch = OnPitch.current(xi, OnPitch.changesOf(listOf(red(2))))
+        assertEquals(emptyList<OnPitch.Change>(), OnPitch.stageSub(emptyList(), pitch, "LB", 14))
+    }
+
+    @Test
+    fun `a sent-off player is not an assist candidate`() {
+        val pitch = OnPitch.current(xi, OnPitch.changesOf(listOf(yellow(2), yellow(2))))
+        assertEquals(listOf(1), assists(pitch, scorer = 9))
+    }
+
+    @Test
+    fun `second yellow is detected from the cards so far`() {
+        assertEquals(false, OnPitch.isSecondYellow(emptyList(), 9))
+        assertEquals(true, OnPitch.isSecondYellow(listOf(yellow(9), yellow(2)), 9))
+        assertEquals(false, OnPitch.isSecondYellow(listOf(yellow(9)), 2))
+        assertEquals(false, OnPitch.isSecondYellow(listOf(yellow(null)), null))
+    }
+
+    @Test
+    fun `2026-12-11 IFA U15 HG - two yellows, a manual red and a sub at 45 leave IFA on ten`() {
+        // #32 booked twice at 30+1', the scorer adds the red by hand, then at
+        // 45' records "Benjamin S on for Declan M" — #32 out, #17 on.
+        val ifa = (1..11).associate { "P$it" to (if (it == 11) 32 else it) }
+        val events = listOf(
+            sub(out = 4, inn = 14),
+            yellow(32),
+            yellow(32),
+            red(32),
+            sub(out = 32, inn = 17),
+        )
+        val now = OnPitch.replay(ifa, OnPitch.changesOf(events))
+        assertEquals(10, now.slots.size)
+        assertEquals(false, 32 in now.slots.values)
+        assertEquals(false, 17 in now.slots.values)
+        assertEquals(mapOf("P11" to 32), now.vacated)
+        assertEquals(14, now.slots["P4"])
+    }
 }
