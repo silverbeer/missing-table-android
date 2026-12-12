@@ -661,6 +661,11 @@ data class ConferenceStandings(
     val coverage: ConferenceCoverage? = null,
     /** The conference the asked-for team plays for; null without an age group. */
     @SerialName("team_conference_id") val teamConferenceId: Int? = null,
+    /**
+     * The tournament scores a level match's shootout, winner 2 / loser 1
+     * (MLS NEXT Fest, SB-2122): the table shows PKW / PKL (SB-2125).
+     */
+    @SerialName("shootout_points") val shootoutPoints: Boolean = false,
 )
 
 @Serializable
@@ -675,6 +680,9 @@ data class ConferenceStandingRow(
     val ga: Int = 0,
     val gd: Int = 0,
     val pts: Int = 0,
+    /** Shootouts won / lost; each is also counted in [d] (SB-2122). */
+    val sw: Int = 0,
+    val sl: Int = 0,
     /** Null with no counted match: no rate, not a rate of zero. */
     val ppg: Double? = null,
 )
