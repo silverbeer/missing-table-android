@@ -82,6 +82,7 @@ import com.missingtable.scorer.data.api.LiveMatchState
 import com.missingtable.scorer.data.api.MatchEvent
 import com.missingtable.scorer.data.api.MessageRequest
 import com.missingtable.scorer.data.api.MatchPatchRequest
+import com.missingtable.scorer.data.api.PenaltyKickRequest
 import com.missingtable.scorer.data.api.PositionChangeRequest
 import com.missingtable.scorer.data.api.RosterPlayer
 import com.missingtable.scorer.data.api.SubstitutionRequest
@@ -92,6 +93,7 @@ import com.missingtable.scorer.ui.common.StartMatchDialog
 import com.missingtable.scorer.ui.common.TeamCrest
 import com.missingtable.scorer.ui.theme.StatusColors
 import com.missingtable.scorer.domain.ClockStage
+import com.missingtable.scorer.domain.Shootout
 import com.missingtable.scorer.domain.EventStamp
 import com.missingtable.scorer.domain.HalfDuration
 import com.missingtable.scorer.domain.ClockCorrection
@@ -158,6 +160,8 @@ fun LiveScreen(
     var stamp by remember { mutableStateOf(EventStamp.UNKNOWN) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmEnd by remember { mutableStateOf(false) }
+    // END MATCH on a level match that may go to penalties (SB-2128).
+    var pensDialog by remember { mutableStateOf(false) }
     var startDialog by remember { mutableStateOf(false) }
     var halfLengthDialog by remember { mutableStateOf(false) }
     // HALFTIME tapped well short of the half length (SB-1448): the tap time,
@@ -347,10 +351,10 @@ fun LiveScreen(
     }
 
     /** A forward clock step, undoable from its snackbar when it has an undo. */
-    fun clockStep(label: String, action: String, at: Instant) {
+    fun clockStep(label: String, action: String, at: Instant, bestOf: Int? = null) {
         val undo = MatchClock.undoOf(action)
         act(label, undo = undo?.let { c -> { correct(c) } }) {
-            repo.enqueueClock(matchId, ClockRequest(action, occurredAt = at.toString()))
+            repo.enqueueClock(matchId, ClockRequest(action, occurredAt = at.toString(), bestOf = bestOf))
         }
     }
 
@@ -393,7 +397,7 @@ fun LiveScreen(
     fun gated(start: (EventStamp) -> Unit) {
         val cur = state
         val atHalfTime = cur != null && MatchClock.stage(
-            cur.kickoffTime, cur.halftimeStart, cur.secondHalfStart, cur.matchEndTime
+            cur.kickoffTime, cur.halftimeStart, cur.secondHalfStart, cur.matchEndTime, cur.shootoutStart
         ) == ClockStage.HALFTIME
         if (atHalfTime) secondHalfGate = start else start(EventStamp.from(tapMinute()))
     }
@@ -521,9 +525,12 @@ fun LiveScreen(
                         // Only the corrections valid right now (SB-1450): from
                         // the 2nd half, both half time and the 1st half.
                         val menuStage = s?.let {
-                            MatchClock.stage(it.kickoffTime, it.halftimeStart, it.secondHalfStart, it.matchEndTime)
+                            MatchClock.stage(it.kickoffTime, it.halftimeStart, it.secondHalfStart, it.matchEndTime, it.shootoutStart)
                         }
-                        menuStage?.let(MatchClock::corrections)?.forEach { c ->
+                        menuStage?.let(MatchClock::corrections)
+                            // Leaving pens: only before the first kick (SB-2128).
+                            ?.filter { it != ClockCorrection.BACK_TO_FULL_TIME || s?.shootoutKicks.isNullOrEmpty() }
+                            ?.forEach { c ->
                             DropdownMenuItem(text = { Text("${c.label}…") }, onClick = {
                                 menuOpen = false
                                 correction = c
@@ -598,7 +605,17 @@ fun LiveScreen(
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text(clock.display, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (s.shootoutStart != null && s.matchEndTime == null) "PENALTIES" else clock.display,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    // A level match settled on penalties (SB-2128), live or final.
+                    if (s.homePenaltyScore != null && s.awayPenaltyScore != null && s.homeScore == s.awayScore) {
+                        Text(
+                            "${s.homePenaltyScore}–${s.awayPenaltyScore} PK",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
                 Column(
                     Modifier.weight(1f),
@@ -618,8 +635,15 @@ fun LiveScreen(
             // corrections (back to 1st half, reopen) stay in the menu.
             if (!readOnly) {
                 val stage = MatchClock.stage(
-                    s.kickoffTime, s.halftimeStart, s.secondHalfStart, s.matchEndTime
+                    s.kickoffTime, s.halftimeStart, s.secondHalfStart, s.matchEndTime, s.shootoutStart
                 )
+                // In a shootout END MATCH waits until it is decided: the server
+                // refuses it before then (SB-2128).
+                val shootoutWinner = if (stage == ClockStage.PENALTIES) {
+                    Shootout.winner(Shootout.rows(s.shootoutKicks, s.homeTeamId, s.awayTeamId), s.shootoutBestOf)
+                } else {
+                    null
+                }
                 // Half-time countdown (SB-1350): the interval is a fixed
                 // length, so say when it's up — and shout once it's overdue.
                 val breakLeft = if (stage == ClockStage.HALFTIME) {
@@ -653,7 +677,9 @@ fun LiveScreen(
                                 overdue -> secondHalfGate = {}
                                 // Starting needs the half-length dialog (SB-645).
                                 stage == ClockStage.NOT_STARTED -> startDialog = true
+                                stage == ClockStage.SECOND_HALF && Shootout.offerPens(s) -> pensDialog = true
                                 stage == ClockStage.SECOND_HALF -> confirmEnd = true
+                                stage == ClockStage.PENALTIES -> confirmEnd = true
                                 // A stray tap 14' in sent #10106 to half time (SB-1448).
                                 stage == ClockStage.FIRST_HALF &&
                                     HalfTime.earlyHalftimeMinute(s.kickoffTime, s.halfDuration) != null ->
@@ -675,16 +701,59 @@ fun LiveScreen(
                         } else {
                             ButtonDefaults.buttonColors()
                         },
+                        enabled = stage != ClockStage.PENALTIES || shootoutWinner != null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
-                    ) { Text(stage.label) }
+                    ) {
+                        Text(
+                            when {
+                                stage != ClockStage.PENALTIES -> stage.label
+                                shootoutWinner == Shootout.Side.HOME -> "END MATCH — ${s.homeTeamName} WIN"
+                                shootoutWinner == Shootout.Side.AWAY -> "END MATCH — ${s.awayTeamName} WIN"
+                                else -> "NOT DECIDED — KEEP GOING"
+                            }
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
             }
 
-            // Goal buttons (scorer only)
-            if (!readOnly) {
+            // The shootout, kick by kick, for everyone (SB-2128).
+            if (s.shootoutStart != null || s.shootoutKicks.isNotEmpty()) {
+                ShootoutTally(s, Modifier.padding(bottom = 8.dp))
+            }
+            val inShootout = s.shootoutStart != null && s.matchEndTime == null
+            if (!readOnly && inShootout) {
+                ShootoutControls(
+                    state = s,
+                    rosters = rosters,
+                    onKick = { teamId, scored, playerId ->
+                        val team = if (teamId == s.homeTeamId) s.homeTeamName else s.awayTeamName
+                        act("PK ${if (scored) "scored" else "missed"} — $team") {
+                            repo.enqueuePenaltyKick(
+                                matchId,
+                                PenaltyKickRequest(teamId, scored, playerId, UUID.randomUUID().toString()),
+                            )
+                        }
+                    },
+                    onUndo = {
+                        s.shootoutKicks.lastOrNull()?.let { last ->
+                            act("Kick undone") {
+                                if (OptimisticLive.isPending(last)) {
+                                    repo.deletePendingRow(OptimisticLive.pendingRowId(last))
+                                } else {
+                                    repo.enqueueDeleteEvent(matchId, last.id)
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+
+            // Goal buttons (scorer only); not during a shootout, whose kicks
+            // are never goals (SB-2128).
+            if (!readOnly && !inShootout) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GoalButton(s.homeTeamName, Modifier.weight(1f)) {
                         s.homeTeamId?.let { id -> gated { beginFlow(ActionFlow.GoalPickScorer(id), it) } }
@@ -953,6 +1022,8 @@ fun LiveScreen(
                 val clock = LiveClock.derive(s.kickoffTime, null, null, null, s.halfDuration, Instant.ofEpochMilli(nowTick))
                 "The clock goes back to the 1st half and reads ${clock.display}, the time since kickoff."
             }
+            ClockCorrection.BACK_TO_FULL_TIME ->
+                "The shootout is cancelled and the match goes back to the end of the 2nd half."
             ClockCorrection.BACK_TO_HALF_TIME -> {
                 val left = HalfTime.remainingSeconds(s.halftimeStart, Instant.ofEpochMilli(nowTick))
                 "The 2nd half is undone and the clock goes back to half time" +
@@ -962,7 +1033,15 @@ fun LiveScreen(
         AlertDialog(
             onDismissRequest = { correction = null },
             title = { Text("${pendingCorrection.label}?") },
-            text = { Text("$after Goals, cards and subs logged since are re-timed to match.") },
+            text = {
+                Text(
+                    if (pendingCorrection == ClockCorrection.BACK_TO_FULL_TIME) {
+                        after
+                    } else {
+                        "$after Goals, cards and subs logged since are re-timed to match."
+                    }
+                )
+            },
             confirmButton = {
                 Button(onClick = {
                     correction = null
@@ -973,11 +1052,37 @@ fun LiveScreen(
         )
     }
 
+    if (pensDialog && s != null) {
+        GoToPensDialog(
+            homeScore = s.homeScore ?: 0,
+            awayScore = s.awayScore ?: 0,
+            onGoToPens = { bestOf ->
+                pensDialog = false
+                clockStep(
+                    "Penalties · best of $bestOf",
+                    "start_shootout",
+                    Instant.now(),
+                    bestOf = bestOf,
+                )
+            },
+            onEndAsDraw = {
+                pensDialog = false
+                confirmEnd = true
+            },
+            onDismiss = { pensDialog = false },
+        )
+    }
+
     if (confirmEnd) {
         AlertDialog(
             onDismissRequest = { confirmEnd = false },
             title = { Text("End match?") },
-            text = { Text("Final score: ${s?.homeScore ?: 0} – ${s?.awayScore ?: 0}") },
+            text = {
+                val pens = s?.takeIf { it.shootoutStart != null }
+                    ?.let { "\nPenalties: ${it.homePenaltyScore ?: 0} – ${it.awayPenaltyScore ?: 0}" }
+                    .orEmpty()
+                Text("Final score: ${s?.homeScore ?: 0} – ${s?.awayScore ?: 0}$pens")
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmEnd = false

@@ -5,6 +5,7 @@ import com.missingtable.scorer.data.api.ClockRequest
 import com.missingtable.scorer.data.api.LiveMatchState
 import com.missingtable.scorer.data.api.MatchEvent
 import com.missingtable.scorer.data.api.MessageRequest
+import com.missingtable.scorer.data.api.PenaltyKickRequest
 import com.missingtable.scorer.data.api.PositionChangeRequest
 import com.missingtable.scorer.data.db.PendingAction
 import com.missingtable.scorer.domain.OnPitch
@@ -210,5 +211,86 @@ class OptimisticLiveTest {
         val server = LiveMatchState(matchId = 7, pitchEvents = emptyList(), recentEvents = listOf(ev(20, "red_card", 32, team = 2)))
         assertEquals(emptySet<Int>(), sentOffPlayers(server, 1))
         assertEquals(setOf(32), sentOffPlayers(server, 2))
+    }
+
+    private fun kickRow(id: Long, teamId: Int, scored: Boolean) = PendingAction(
+        id = id,
+        clientEventId = "k$id",
+        matchId = 7,
+        actionType = PendingAction.ActionType.PENALTY,
+        payloadJson = json.encodeToString(PenaltyKickRequest(teamId, scored, clientEventId = "k$id")),
+        createdAt = id,
+    )
+
+    private fun clockRow(id: Long, req: ClockRequest) = PendingAction(
+        id = id,
+        clientEventId = "c$id",
+        matchId = 7,
+        actionType = PendingAction.ActionType.CLOCK,
+        payloadJson = json.encodeToString(req),
+        createdAt = id,
+    )
+
+    private val level = LiveMatchState(
+        matchId = 7, homeTeamId = 1, awayTeamId = 2, homeTeamName = "IFA", awayTeamName = "NEFC",
+        homeScore = 1, awayScore = 1, shootoutEligible = true,
+    )
+
+    @Test
+    fun `queued start_shootout enters pens at 0-0 with its best of (SB-2128)`() {
+        val merged = OptimisticLive.merge(
+            level, listOf(clockRow(1, ClockRequest("start_shootout", occurredAt = "2026-12-12T15:00:00Z", bestOf = 3))),
+            json, emptyMap(),
+        )
+        assertEquals("2026-12-12T15:00:00Z", merged.shootoutStart)
+        assertEquals(3, merged.shootoutBestOf)
+        assertEquals(0, merged.homePenaltyScore)
+        assertEquals(0, merged.awayPenaltyScore)
+    }
+
+    @Test
+    fun `queued kicks append to the shootout and move the PK score, never the goals`() {
+        val server = level.copy(
+            shootoutStart = "2026-12-12T15:00:00Z", shootoutBestOf = 3, homePenaltyScore = 1, awayPenaltyScore = 0,
+            shootoutKicks = listOf(
+                MatchEvent(id = 50, matchId = 7, eventType = "penalty_kick", teamId = 1, penaltyScored = true),
+            ),
+        )
+        val merged = OptimisticLive.merge(server, listOf(kickRow(2, 2, false), kickRow(3, 1, true)), json, emptyMap())
+
+        assertEquals(3, merged.shootoutKicks.size)
+        assertEquals(listOf(true, false, true), merged.shootoutKicks.map { it.penaltyScored })
+        assertTrue(OptimisticLive.isPending(merged.shootoutKicks.last()))
+        assertEquals(2, merged.homePenaltyScore)
+        assertEquals(0, merged.awayPenaltyScore)
+        assertEquals(1, merged.homeScore)
+        assertEquals(1, merged.awayScore)
+        assertEquals("PK: IFA scored ✅", merged.recentEvents.first().message)
+    }
+
+    @Test
+    fun `queued delete of a kick drops it from the shootout and the score`() {
+        val server = level.copy(
+            shootoutStart = "2026-12-12T15:00:00Z", homePenaltyScore = 1, awayPenaltyScore = 0,
+            shootoutKicks = listOf(
+                MatchEvent(id = 50, matchId = 7, eventType = "penalty_kick", teamId = 1, penaltyScored = true),
+            ),
+        )
+        val delete = PendingAction(
+            id = 4, clientEventId = "d4", matchId = 7, actionType = PendingAction.ActionType.DELETE_EVENT,
+            payloadJson = "{}", createdAt = 4, serverEventId = 50,
+        )
+        val merged = OptimisticLive.merge(server, listOf(delete), json, emptyMap())
+        assertTrue(merged.shootoutKicks.isEmpty())
+        assertEquals(0, merged.homePenaltyScore)
+    }
+
+    @Test
+    fun `queued cancel_shootout clears the shootout`() {
+        val server = level.copy(shootoutStart = "2026-12-12T15:00:00Z", shootoutBestOf = 5, homePenaltyScore = 0, awayPenaltyScore = 0)
+        val merged = OptimisticLive.merge(server, listOf(clockRow(1, ClockRequest("cancel_shootout"))), json, emptyMap())
+        assertNull(merged.shootoutStart)
+        assertNull(merged.shootoutBestOf)
+        assertNull(merged.homePenaltyScore)
     }
 }

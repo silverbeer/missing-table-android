@@ -133,4 +133,16 @@ class ClockStageTest {
         assertEquals("cancel_halftime", ClockCorrection.BACK_TO_FIRST_HALF.action)
         assertEquals("cancel_second_half", ClockCorrection.BACK_TO_HALF_TIME.action)
     }
+
+    @Test
+    fun `a shootout is the penalties stage until the match ends (SB-2128)`() {
+        val pens = "2026-09-05T11:51:00+00:00"
+        assertEquals(ClockStage.PENALTIES, MatchClock.stage(kickoff, ht, sh, null, pens))
+        assertEquals("END MATCH", ClockStage.PENALTIES.label)
+        assertEquals("end_match", MatchClock.primaryAction(ClockStage.PENALTIES))
+        assertEquals(ClockStage.ENDED, MatchClock.stage(kickoff, ht, sh, ft, pens))
+        assertEquals(listOf(ClockCorrection.BACK_TO_FULL_TIME), MatchClock.corrections(ClockStage.PENALTIES))
+        assertEquals(ClockCorrection.BACK_TO_FULL_TIME, MatchClock.undoOf("start_shootout"))
+        assertEquals("cancel_shootout", ClockCorrection.BACK_TO_FULL_TIME.action)
+    }
 }

@@ -439,6 +439,9 @@ interface MtApi {
     @POST("api/matches/{id}/live/clock")
     suspend fun postClock(@Path("id") matchId: Int, @Body body: ClockRequest): JsonObject
 
+    @POST("api/matches/{id}/live/penalty")
+    suspend fun postPenaltyKick(@Path("id") matchId: Int, @Body body: PenaltyKickRequest): JsonObject
+
     /**
      * Turn Live Instagram Stories on or off for one match (SB-2022). Online
      * only, never queued: a Story for a moment that has passed is no use.
