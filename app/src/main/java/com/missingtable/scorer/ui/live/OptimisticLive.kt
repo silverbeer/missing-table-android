@@ -6,11 +6,13 @@ import com.missingtable.scorer.data.api.GoalRequest
 import com.missingtable.scorer.data.api.LiveMatchState
 import com.missingtable.scorer.data.api.MatchEvent
 import com.missingtable.scorer.data.api.MessageRequest
+import com.missingtable.scorer.data.api.PenaltyKickRequest
 import com.missingtable.scorer.data.api.PositionChangeRequest
 import com.missingtable.scorer.data.api.RosterPlayer
 import com.missingtable.scorer.data.api.SubstitutionRequest
 import com.missingtable.scorer.data.db.PendingAction
 import com.missingtable.scorer.domain.OnPitch
+import com.missingtable.scorer.domain.Shootout
 import kotlinx.serialization.json.Json
 
 /**
@@ -32,6 +34,8 @@ object OptimisticLive {
     ): LiveMatchState {
         var s = server
         var events = server.recentEvents
+        // Shootout kicks, oldest first (SB-2128): queued ones append.
+        var kicks = server.shootoutKicks
 
         // Queue order = chronological; recentEvents is newest-first, so each
         // pending event is prepended as we walk oldest→newest.
@@ -120,13 +124,44 @@ object OptimisticLive {
                         "cancel_halftime" -> s.copy(halftimeStart = null, secondHalfStart = null)
                         "cancel_second_half" -> s.copy(secondHalfStart = null)
                         "start_second_half" -> s.copy(secondHalfStart = req.occurredAt)
+                        // Pens (SB-2128): the running score starts at 0-0.
+                        "start_shootout" -> s.copy(
+                            shootoutStart = req.occurredAt ?: s.shootoutStart ?: PENDING_STAMP,
+                            shootoutBestOf = req.bestOf ?: Shootout.DEFAULT_BEST_OF,
+                            homePenaltyScore = 0,
+                            awayPenaltyScore = 0,
+                        )
+                        "cancel_shootout" -> {
+                            kicks = emptyList()
+                            s.copy(
+                                shootoutStart = null,
+                                shootoutBestOf = null,
+                                homePenaltyScore = null,
+                                awayPenaltyScore = null,
+                            )
+                        }
                         "end_match" -> s.copy(matchEndTime = req.occurredAt)
                         else -> s
                     }
                 }
 
-                PendingAction.ActionType.DELETE_EVENT ->
+                PendingAction.ActionType.DELETE_EVENT -> {
                     events = events.filterNot { it.id == p.serverEventId }
+                    kicks = kicks.filterNot { it.id == p.serverEventId }
+                }
+
+                PendingAction.ActionType.PENALTY -> {
+                    val req = json.decodeFromString<PenaltyKickRequest>(p.payloadJson)
+                    val who = req.playerId?.let { name(rosters, req.teamId, it, null) }
+                    val team = if (req.teamId == s.homeTeamId) s.homeTeamName else s.awayTeamName
+                    val kick = pendingEvent(
+                        p, Shootout.PENALTY_KICK, req.teamId,
+                        playerId = req.playerId,
+                        message = "PK: ${who ?: team} " + if (req.scored) "scored ✅" else "missed ❌",
+                    ).copy(penaltyScored = req.scored, playerName = who)
+                    events = listOf(kick) + events
+                    kicks = kicks + kick
+                }
 
                 PendingAction.ActionType.REOPEN ->
                     s = s.copy(matchEndTime = null, matchStatus = "live")
@@ -153,8 +188,17 @@ object OptimisticLive {
             val queued = events.filter { isPending(it) && it.eventType in PITCH_TYPES }.reversed()
             server.filterNot { it.id in deleted } + queued
         }
-        return s.copy(recentEvents = events, pitchEvents = pitch)
+        // The running shootout score, re-derived from the kicks as the server
+        // does, so queued kicks move it at once.
+        if (s.shootoutStart != null) {
+            val rows = Shootout.rows(kicks, s.homeTeamId, s.awayTeamId)
+            s = s.copy(homePenaltyScore = rows.homeScore, awayPenaltyScore = rows.awayScore)
+        }
+        return s.copy(recentEvents = events, pitchEvents = pitch, shootoutKicks = kicks)
     }
+
+    /** A queued start_shootout with no time: still means "in a shootout". */
+    private const val PENDING_STAMP = "pending"
 
     private val PITCH_TYPES = setOf("substitution", "position_change")
 

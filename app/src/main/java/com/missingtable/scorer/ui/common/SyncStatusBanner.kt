@@ -146,4 +146,5 @@ internal fun label(type: PendingAction.ActionType): String = when (type) {
     PendingAction.ActionType.LINEUP_SAVE -> "lineup"
     PendingAction.ActionType.MESSAGE -> "chat message"
     PendingAction.ActionType.POSITION -> "position change"
+    PendingAction.ActionType.PENALTY -> "penalty kick"
 }

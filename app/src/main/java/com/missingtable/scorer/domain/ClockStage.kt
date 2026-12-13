@@ -24,6 +24,9 @@ enum class ClockStage(val label: String) {
     /** Second half running. */
     SECOND_HALF("END MATCH"),
 
+    /** Level at full time and gone to penalties (SB-2128). */
+    PENALTIES("END MATCH"),
+
     /** Full time — no forward action; reopening is a correction, not a step. */
     ENDED("");
 
@@ -44,8 +47,10 @@ object MatchClock {
         halftimeStart: String?,
         secondHalfStart: String?,
         matchEndTime: String?,
+        shootoutStart: String? = null,
     ): ClockStage = when {
         matchEndTime != null -> ClockStage.ENDED
+        shootoutStart != null -> ClockStage.PENALTIES
         secondHalfStart != null -> ClockStage.SECOND_HALF
         halftimeStart != null -> ClockStage.HALFTIME
         kickoffTime != null -> ClockStage.FIRST_HALF
@@ -64,6 +69,7 @@ object MatchClock {
         ClockStage.FIRST_HALF -> "start_halftime"
         ClockStage.HALFTIME -> "start_second_half"
         ClockStage.SECOND_HALF -> "end_match"
+        ClockStage.PENALTIES -> "end_match"
         ClockStage.ENDED -> null
     }
 
@@ -75,6 +81,9 @@ object MatchClock {
     fun corrections(stage: ClockStage): List<ClockCorrection> = when (stage) {
         ClockStage.HALFTIME -> listOf(ClockCorrection.BACK_TO_FIRST_HALF)
         ClockStage.SECOND_HALF -> listOf(ClockCorrection.BACK_TO_HALF_TIME, ClockCorrection.BACK_TO_FIRST_HALF)
+        // Pens tapped by mistake; the server allows it only before the first
+        // kick, so the screen offers it only then (SB-2128).
+        ClockStage.PENALTIES -> listOf(ClockCorrection.BACK_TO_FULL_TIME)
         else -> emptyList()
     }
 
@@ -82,6 +91,7 @@ object MatchClock {
     fun undoOf(action: String): ClockCorrection? = when (action) {
         "start_halftime" -> ClockCorrection.BACK_TO_FIRST_HALF
         "start_second_half" -> ClockCorrection.BACK_TO_HALF_TIME
+        "start_shootout" -> ClockCorrection.BACK_TO_FULL_TIME
         else -> null
     }
 }
@@ -96,4 +106,7 @@ enum class ClockCorrection(val label: String, val action: String) {
 
     /** Clears the second half: the half-time countdown resumes. */
     BACK_TO_HALF_TIME("Back to half time", "cancel_second_half"),
+
+    /** Leaves a shootout with no kick yet: back to the end of the 2nd half. */
+    BACK_TO_FULL_TIME("Back to full time", "cancel_shootout"),
 }

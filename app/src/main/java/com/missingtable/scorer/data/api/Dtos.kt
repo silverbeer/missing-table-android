@@ -121,6 +121,9 @@ data class MatchEvent(
     @SerialName("created_by") val createdBy: String? = null,
     @SerialName("created_by_username") val createdByUsername: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    // A penalty shootout kick (SB-2128, backend SB-2127): true scored, false
+    // missed. Null on every other event type.
+    @SerialName("penalty_scored") val penaltyScored: Boolean? = null,
 )
 
 @Serializable
@@ -155,6 +158,17 @@ data class LiveMatchState(
     // The final-score post's preview (SB-2119, backend SB-2038). Null on an
     // older backend: treat that as not available.
     @SerialName("instagram_final") val instagramFinal: InstagramFinalState? = null,
+    // Penalty shootout (SB-2128, backend SB-2127). The result lives in the
+    // penalty score pair; the kicks are every penalty_kick event, oldest first.
+    @SerialName("home_penalty_score") val homePenaltyScore: Int? = null,
+    @SerialName("away_penalty_score") val awayPenaltyScore: Int? = null,
+    @SerialName("shootout_start") val shootoutStart: String? = null,
+    // Kicks each before sudden death: best of 3 at U15, 5 at U16 at Fest.
+    @SerialName("shootout_best_of") val shootoutBestOf: Int? = null,
+    // Whether a level match here may go to pens (Flex, a shootout tournament,
+    // a knockout). Decided by the server; false on an older backend.
+    @SerialName("shootout_eligible") val shootoutEligible: Boolean = false,
+    @SerialName("shootout_kicks") val shootoutKicks: List<MatchEvent> = emptyList(),
 )
 
 /**
@@ -961,6 +975,17 @@ data class ClockRequest(
     val action: String,
     @SerialName("half_duration") val halfDuration: Int? = null,
     @SerialName("occurred_at") val occurredAt: String? = null,
+    // Kicks each before sudden death, on start_shootout only (SB-2128).
+    @SerialName("best_of") val bestOf: Int? = null,
+)
+
+/** One kick of a penalty shootout (SB-2128). The kicker is optional. */
+@Serializable
+data class PenaltyKickRequest(
+    @SerialName("team_id") val teamId: Int,
+    val scored: Boolean,
+    @SerialName("player_id") val playerId: Int? = null,
+    @SerialName("client_event_id") val clientEventId: String,
 )
 
 /** Partial match update (SB-678). Only non-null fields are applied. */

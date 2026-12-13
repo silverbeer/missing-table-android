@@ -6,6 +6,7 @@ import com.missingtable.scorer.data.api.ClockRequest
 import com.missingtable.scorer.data.api.GoalRequest
 import com.missingtable.scorer.data.api.LineupSaveRequest
 import com.missingtable.scorer.data.api.MessageRequest
+import com.missingtable.scorer.data.api.PenaltyKickRequest
 import com.missingtable.scorer.data.api.PositionChangeRequest
 import com.missingtable.scorer.data.api.SubstitutionRequest
 import com.missingtable.scorer.data.db.PendingAction
@@ -55,6 +56,12 @@ class LiveMatchRepository(
     // pitch with no signal still lands, in order, once the phone reconnects.
     suspend fun enqueueMessage(matchId: Int, req: MessageRequest) = enqueue(
         matchId, PendingAction.ActionType.MESSAGE, json.encodeToString(req), req.clientEventId
+    )
+
+    // A shootout kick (SB-2128): queued like a goal, so one taken with no
+    // signal still lands, in order, once the phone reconnects.
+    suspend fun enqueuePenaltyKick(matchId: Int, req: PenaltyKickRequest) = enqueue(
+        matchId, PendingAction.ActionType.PENALTY, json.encodeToString(req), req.clientEventId
     )
 
     // Clock actions carry no client_event_id (they're naturally idempotent

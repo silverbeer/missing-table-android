@@ -7,6 +7,7 @@ import com.missingtable.scorer.data.api.GoalRequest
 import com.missingtable.scorer.data.api.LineupSaveRequest
 import com.missingtable.scorer.data.api.MessageRequest
 import com.missingtable.scorer.data.api.MtApi
+import com.missingtable.scorer.data.api.PenaltyKickRequest
 import com.missingtable.scorer.data.api.PositionChangeRequest
 import com.missingtable.scorer.data.api.SubstitutionRequest
 import com.missingtable.scorer.data.db.PendingAction
@@ -183,6 +184,8 @@ class SyncEngine(
             .let { req -> { api.postPositionChange(action.matchId, req) } }
         PendingAction.ActionType.CLOCK -> json.decodeFromString<ClockRequest>(action.payloadJson)
             .let { req -> { api.postClock(action.matchId, req) } }
+        PendingAction.ActionType.PENALTY -> json.decodeFromString<PenaltyKickRequest>(action.payloadJson)
+            .let { req -> { api.postPenaltyKick(action.matchId, req) } }
         PendingAction.ActionType.DELETE_EVENT -> requireNotNull(action.serverEventId)
             .let { eventId -> { api.deleteEvent(action.matchId, eventId) } }
         PendingAction.ActionType.REOPEN -> { -> api.reopenMatch(action.matchId) }
