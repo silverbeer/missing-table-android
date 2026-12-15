@@ -135,7 +135,7 @@ class FestMotdTest {
         assertEquals("2.30", s.ppg)
         assertEquals(listOf("W", "L", "D", "W", "W"), s.form.map { it.result })
         assertEquals("2nd of 12 · Northeast", FestMotd.rankLine(s))
-        assertEquals("7-2-1 · 2.30 pts/game", FestMotd.statsLine(s))
+        assertEquals("7-2-1 · 2.30 pts/match", FestMotd.statsLine(s))
 
         val none = FestMotd.tapeSide(null, null)
         assertNull(none.position)

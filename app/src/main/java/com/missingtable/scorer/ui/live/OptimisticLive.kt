@@ -157,7 +157,7 @@ object OptimisticLive {
                     val kick = pendingEvent(
                         p, Shootout.PENALTY_KICK, req.teamId,
                         playerId = req.playerId,
-                        message = "PK: ${who ?: team} " + if (req.scored) "scored ✅" else "missed ❌",
+                        message = "Pen: ${who ?: team} " + if (req.scored) "scored ✅" else "missed ❌",
                     ).copy(penaltyScored = req.scored, playerName = who)
                     events = listOf(kick) + events
                     kicks = kicks + kick

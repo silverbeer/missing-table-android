@@ -67,7 +67,7 @@ class MotwCopyTest {
     fun `a played match never shows a countdown`() {
         // The mistake that makes a featured card look abandoned by Monday.
         assertEquals(
-            "Full time",
+            "Full-time",
             MotwCopy.statusLabel(match(status = "completed", home = 1, away = 0, kickoff = "2026-09-20T18:00:00Z"), now, utc),
         )
     }

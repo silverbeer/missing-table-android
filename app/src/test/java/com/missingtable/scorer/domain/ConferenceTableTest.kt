@@ -79,8 +79,8 @@ class ConferenceTableTest {
     }
 
     @Test fun `shootout scoring adds PKW and PKL after L`() {
-        assertEquals(listOf("MP", "W", "D", "L", "GD", "PPM"), ConferenceTable.headers(false))
-        assertEquals(listOf("MP", "W", "D", "L", "PKW", "PKL", "GD", "PPM"), ConferenceTable.headers(true))
+        assertEquals(listOf("P", "W", "D", "L", "GD", "PPM"), ConferenceTable.headers(false))
+        assertEquals(listOf("P", "W", "D", "L", "PKW", "PKL", "GD", "PPM"), ConferenceTable.headers(true))
         val row = ConferenceStandingRow(id = 1, mp = 5, w = 2, d = 2, l = 1, sw = 1, sl = 1, gd = 3, ppg = 1.8)
         assertEquals(listOf("5", "2", "2", "1", "1", "1", "+3", "1.80"), ConferenceTable.cells(row, true))
         assertEquals(listOf("5", "2", "2", "1", "+3", "1.80"), ConferenceTable.cells(row, false))

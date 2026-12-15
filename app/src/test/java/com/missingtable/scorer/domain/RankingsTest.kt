@@ -75,7 +75,7 @@ class RankingsTest {
         assertEquals("Northeast", Rankings.conference(r))
         assertNull(Rankings.conference(r.copy(noConference = true)))
         assertEquals("—", Rankings.conference(r.copy(conference = null)))
-        assertEquals("8 MP", Rankings.matchesPlayed(r))
+        assertEquals("P 8", Rankings.matchesPlayed(r))
     }
 
     @Test

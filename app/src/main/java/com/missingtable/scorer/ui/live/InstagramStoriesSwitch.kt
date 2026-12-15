@@ -72,7 +72,7 @@ class InstagramStoriesSwitch(
     }
 
     companion object {
-        const val HELP = "Kickoff, goals and half-time post to @getmissingtable. Fest matches only."
+        const val HELP = "Kick-off, goals and half-time post to @getmissingtable. Fest matches only."
 
         /** Shown only to the account the server says may post. */
         fun visible(stories: InstagramStoriesState?): Boolean = stories?.available == true

@@ -43,8 +43,8 @@ object ConferenceTable {
      * draw in D (SB-2125).
      */
     fun headers(shootouts: Boolean): List<String> =
-        if (shootouts) listOf("MP", "W", "D", "L", "PKW", "PKL", "GD", "PPM")
-        else listOf("MP", "W", "D", "L", "GD", "PPM")
+        if (shootouts) listOf("P", "W", "D", "L", "PKW", "PKL", "GD", "PPM")
+        else listOf("P", "W", "D", "L", "GD", "PPM")
 
     /** One conference's cells, in [headers] order. */
     fun cells(row: ConferenceStandingRow, shootouts: Boolean): List<String> =

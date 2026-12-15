@@ -66,10 +66,10 @@ object NotificationIntent {
 
     /** In display order; defaults mirror the server's for a user with no row. */
     val PREFS = listOf(
-        Pref("kickoff", "Kickoff", true),
+        Pref("kickoff", "Kick-off", true),
         Pref("goal", "Goals", true),
-        Pref("halftime", "Halftime", true),
-        Pref("fulltime", "Full time", true),
+        Pref("halftime", "Half-time", true),
+        Pref("fulltime", "Full-time", true),
         Pref("yellow_card", "Yellow cards", false),
         Pref("red_card", "Red cards", false),
     )

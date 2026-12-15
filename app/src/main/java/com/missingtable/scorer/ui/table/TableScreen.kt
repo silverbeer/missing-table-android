@@ -444,7 +444,7 @@ private class StatColumn(
 )
 
 private val StatColumns = listOf(
-    StatColumn("GP", 34.dp, sortValue = { it.played.toDouble() }) { "${it.played}" },
+    StatColumn("P", 34.dp, sortValue = { it.played.toDouble() }) { "${it.played}" },
     StatColumn("PTS", 36.dp, FontWeight.Bold, accent = true, sortValue = { it.points.toDouble() }) { "${it.points}" },
     StatColumn("PPM", 46.dp, FontWeight.SemiBold, sortValue = { it.pointsPerMatch }) {
         StandingsFormat.perMatch(it.pointsPerMatch)

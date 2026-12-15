@@ -260,7 +260,7 @@ fun MatchListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Matches") },
+                title = { Text("Fixtures") },
                 actions = {
                     IconButton(onClick = { reloadKey++ }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Refresh")

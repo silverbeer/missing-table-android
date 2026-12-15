@@ -26,11 +26,11 @@ class FollowScopeTest {
     @Test
     fun `team screen hint names the squad`() {
         assertEquals(
-            "Follow to get kickoff, goals and results for this team's U14 matches.",
+            "Follow to get kick-off, goals and results for this team's U14 matches.",
             followHint(4, "U14"),
         )
         assertEquals(
-            "Follow to get kickoff, goals and results for every age group of this team.",
+            "Follow to get kick-off, goals and results for every age group of this team.",
             followHint(null, null),
         )
     }

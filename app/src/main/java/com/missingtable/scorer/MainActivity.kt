@@ -407,7 +407,7 @@ private fun ForceUpdateScreen(onDownload: () -> Unit) {
 }
 
 private enum class HomeTab(val label: String) {
-    Matches("Matches"), Table("Table"), Tournaments("Cups"), Ranking("Ranking"), Profile("Profile")
+    Matches("Fixtures"), Table("Table"), Tournaments("Cups"), Ranking("Rating"), Profile("Profile")
 }
 
 /** Bottom-nav shell (SB-318): Matches | Table | Cups | Ranking | Profile (Ranking was Leaders: SB-1902). */

@@ -890,7 +890,7 @@ private fun Loading() {
 
 /** The Fest screen's views (SB-1981, SB-2090). Bracket only when the tournament has one. */
 internal enum class FestTab(val label: String) {
-    MATCHES("Matches"),
+    MATCHES("Fixtures"),
     BRACKET("Bracket"),
     CONFERENCES("Conferences");
 

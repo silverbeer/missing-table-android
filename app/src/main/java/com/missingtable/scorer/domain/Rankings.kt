@@ -88,10 +88,10 @@ object Rankings {
     fun clubPrefix(row: LeaderRow): String? =
         row.team.clubName?.takeIf { it.isNotBlank() && it != row.team.name }
 
-    /** "Northeast · 9 MP"; "No Homegrown conference" is a chip, so [conference] is null then. */
+    /** "Northeast · P 9"; "No Homegrown conference" is a chip, so [conference] is null then. */
     fun conference(row: LeaderRow): String? = if (row.noConference) null else row.conference?.takeIf { it.isNotBlank() } ?: "—"
 
-    fun matchesPlayed(row: LeaderRow): String = "${row.gp?.toString() ?: "—"} MP"
+    fun matchesPlayed(row: LeaderRow): String = "P ${row.gp?.toString() ?: "—"}"
 
     fun unrankedTitle(minGp: Int, count: Int): String =
         "Too few matches (under $minGp) — not ranked · $count ${plural(count, "team")}"

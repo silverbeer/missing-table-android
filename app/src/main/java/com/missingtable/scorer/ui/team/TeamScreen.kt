@@ -91,7 +91,7 @@ fun TeamScreen(
 
 /** Under the Follow button: says which age groups a follow here covers (SB-1645). */
 internal fun followHint(ageGroupId: Int?, ageGroupName: String?): String = when {
-    ageGroupId == null -> "Follow to get kickoff, goals and results for every age group of this team."
-    !ageGroupName.isNullOrBlank() -> "Follow to get kickoff, goals and results for this team's $ageGroupName matches."
-    else -> "Follow to get kickoff, goals and results for this age group of the team."
+    ageGroupId == null -> "Follow to get kick-off, goals and results for every age group of this team."
+    !ageGroupName.isNullOrBlank() -> "Follow to get kick-off, goals and results for this team's $ageGroupName matches."
+    else -> "Follow to get kick-off, goals and results for this age group of the team."
 }
