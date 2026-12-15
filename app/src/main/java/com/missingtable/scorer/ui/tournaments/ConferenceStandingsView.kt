@@ -116,7 +116,7 @@ internal fun ConferenceStandingsView(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text("Could not load conference standings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Could not load conference table.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = { retry++ }) { Text("Try again") }
             }
             d == null -> Unit

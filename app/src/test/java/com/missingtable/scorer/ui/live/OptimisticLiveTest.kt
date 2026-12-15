@@ -265,7 +265,7 @@ class OptimisticLiveTest {
         assertEquals(0, merged.awayPenaltyScore)
         assertEquals(1, merged.homeScore)
         assertEquals(1, merged.awayScore)
-        assertEquals("PK: IFA scored ✅", merged.recentEvents.first().message)
+        assertEquals("Pen: IFA scored ✅", merged.recentEvents.first().message)
     }
 
     @Test

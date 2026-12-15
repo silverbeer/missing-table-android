@@ -612,7 +612,7 @@ fun LiveScreen(
                     // A level match settled on penalties (SB-2128), live or final.
                     if (s.homePenaltyScore != null && s.awayPenaltyScore != null && s.homeScore == s.awayScore) {
                         Text(
-                            "${s.homePenaltyScore}–${s.awayPenaltyScore} PK",
+                            "${s.homePenaltyScore}–${s.awayPenaltyScore} pens",
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -657,7 +657,7 @@ fun LiveScreen(
                         if (overdue) {
                             "2nd half overdue · ${HalfTime.countdown(breakLeft)}"
                         } else {
-                            "Half time · ${HalfTime.countdown(breakLeft)} left"
+                            "Half-time · ${HalfTime.countdown(breakLeft)} left"
                         },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = if (overdue) FontWeight.Bold else FontWeight.Normal,
@@ -730,7 +730,7 @@ fun LiveScreen(
                     rosters = rosters,
                     onKick = { teamId, scored, playerId ->
                         val team = if (teamId == s.homeTeamId) s.homeTeamName else s.awayTeamName
-                        act("PK ${if (scored) "scored" else "missed"} — $team") {
+                        act("Pen ${if (scored) "scored" else "missed"} — $team") {
                             repo.enqueuePenaltyKick(
                                 matchId,
                                 PenaltyKickRequest(teamId, scored, playerId, UUID.randomUUID().toString()),
@@ -974,15 +974,15 @@ fun LiveScreen(
         val played = HalfTime.earlyHalftimeMinute(s.kickoffTime, s.halfDuration, earlyAt) ?: 0
         AlertDialog(
             onDismissRequest = { earlyHalftimeAt = null },
-            title = { Text("Go to half time?") },
+            title = { Text("Go to half-time?") },
             text = {
-                Text("Only $played' played of a ${s.halfDuration}' half. Are you sure you want to go to half time?")
+                Text("Only $played' played of a ${s.halfDuration}' half. Are you sure you want to go to half-time?")
             },
             confirmButton = {
                 TextButton(onClick = {
                     earlyHalftimeAt = null
                     clockStep(ClockStage.FIRST_HALF.label, "start_halftime", earlyAt)
-                }) { Text("Half time") }
+                }) { Text("Half-time") }
             },
             dismissButton = {
                 // The safe choice gets the emphasis: a stray tap is the likely case.
@@ -998,7 +998,7 @@ fun LiveScreen(
             title = { Text("Start the 2nd half?") },
             text = {
                 Text(
-                    "Half time only began ${HalfTime.countdown(into)} ago. " +
+                    "Half-time only began ${HalfTime.countdown(into)} ago. " +
                         "Are you sure the 2nd half has kicked off?"
                 )
             },
@@ -1009,7 +1009,7 @@ fun LiveScreen(
                 }) { Text("Start 2nd half") }
             },
             dismissButton = {
-                Button(onClick = { earlySecondHalf = false }) { Text("Keep half time") }
+                Button(onClick = { earlySecondHalf = false }) { Text("Keep half-time") }
             },
         )
     }
@@ -1020,13 +1020,13 @@ fun LiveScreen(
         val after = when (pendingCorrection) {
             ClockCorrection.BACK_TO_FIRST_HALF -> {
                 val clock = LiveClock.derive(s.kickoffTime, null, null, null, s.halfDuration, Instant.ofEpochMilli(nowTick))
-                "The clock goes back to the 1st half and reads ${clock.display}, the time since kickoff."
+                "The clock goes back to the 1st half and reads ${clock.display}, the time since kick-off."
             }
             ClockCorrection.BACK_TO_FULL_TIME ->
                 "The shootout is cancelled and the match goes back to the end of the 2nd half."
             ClockCorrection.BACK_TO_HALF_TIME -> {
                 val left = HalfTime.remainingSeconds(s.halftimeStart, Instant.ofEpochMilli(nowTick))
-                "The 2nd half is undone and the clock goes back to half time" +
+                "The 2nd half is undone and the clock goes back to half-time" +
                     (left?.let { if (it < 0) " (break overdue by ${HalfTime.countdown(-it)})." else " (${HalfTime.countdown(it)} left)." } ?: ".")
             }
         }
@@ -1088,7 +1088,7 @@ fun LiveScreen(
                     confirmEnd = false
                     openFinalOnEnd = true
                     // Full time by mistake reopens in one tap (SB-1450).
-                    act("Full time", undo = {
+                    act("Full-time", undo = {
                         openFinalOnEnd = false
                         repo.enqueueReopen(matchId)
                     }) {
@@ -1361,10 +1361,10 @@ private fun SecondHalfDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     if (backdate != null) {
-                        "The clock is still on half time. The ${HalfTime.BREAK_MINUTES}-minute break ended at " +
+                        "The clock is still on half-time. The ${HalfTime.BREAK_MINUTES}-minute break ended at " +
                             "${chatTime(backdate.toString())} — when did the 2nd half kick off?"
                     } else {
-                        "The clock is still on half time."
+                        "The clock is still on half-time."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -1372,7 +1372,7 @@ private fun SecondHalfDialog(
                 // tapped by mistake (SB-1450): point at the way back.
                 if (earlyBreakSeconds != null) {
                     Text(
-                        "Half time only began ${HalfTime.countdown(earlyBreakSeconds)} ago. If the 1st half is " +
+                        "Half-time only began ${HalfTime.countdown(earlyBreakSeconds)} ago. If the 1st half is " +
                             "still going, cancel and use ⋮ → Back to 1st half.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,

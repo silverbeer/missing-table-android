@@ -217,9 +217,9 @@ object FestMotd {
         return "${Scouting.ordinal(pos)}$of$conf"
     }
 
-    /** "4-1-2 · 1.86 pts/game"; either half may be missing. */
+    /** "4-1-2 · 1.86 pts/match"; either half may be missing. */
     fun statsLine(side: TapeSide): String? =
-        listOfNotNull(side.record, side.ppg?.let { "$it pts/game" })
+        listOfNotNull(side.record, side.ppg?.let { "$it pts/match" })
             .joinToString(" · ")
             .takeIf { it.isNotEmpty() }
 }

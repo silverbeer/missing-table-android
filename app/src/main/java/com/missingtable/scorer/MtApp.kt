@@ -219,6 +219,6 @@ private fun createNotificationChannel(context: Context) {
             NotificationIntent.CHANNEL_ID,
             NotificationIntent.CHANNEL_NAME,
             NotificationManager.IMPORTANCE_HIGH,
-        ).apply { description = "Kickoff, goals and results for the teams you follow" }
+        ).apply { description = "Kick-off, goals and results for the teams you follow" }
     )
 }

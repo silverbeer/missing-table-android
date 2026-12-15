@@ -280,7 +280,7 @@ fun LineupScreen(
         if (seasonId != null) {
             runCatching { container.api.roster(teamId, seasonId, null) }
                 .onSuccess { roster = it.roster }
-                .onFailure { snackbar.showSnackbar("Couldn't load roster") }
+                .onFailure { snackbar.showSnackbar("Couldn't load squad") }
         }
         // A save still in the queue is what the user last entered; the
         // server's copy is older until it syncs (SB-1504). Reading the server
@@ -759,7 +759,7 @@ fun LineupScreen(
 
             if (showTabs) {
                 Text(
-                    "Changes here rewrite the kickoff lineup. For a sub, use Now.",
+                    "Changes here rewrite the kick-off lineup. For a sub, use Now.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -903,7 +903,7 @@ fun LineupScreen(
                                     onValueChange = { v ->
                                         menuJersey = v.filter { it.isDigit() }.take(2)
                                     },
-                                    label = { Text("Jersey # for ${slot.code}") },
+                                    label = { Text("Shirt # for ${slot.code}") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
                                         keyboardType = KeyboardType.Number,
@@ -1034,7 +1034,7 @@ fun LineupScreen(
                 OutlinedTextField(
                     value = numberInput,
                     onValueChange = { v -> numberInput = v.filter { it.isDigit() }.take(2) },
-                    label = { Text("Jersey # for ${slots.getOrNull(selectedSlot)?.code ?: ""}") },
+                    label = { Text("Shirt # for ${slots.getOrNull(selectedSlot)?.code ?: ""}") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -1314,7 +1314,7 @@ fun LineupScreen(
             text = {
                 Text(
                     if (saveProblem == NUMBERS_NEED_SIGNAL) {
-                        "Shirt numbers with no roster entry need signal to save. The rest of the " +
+                        "Shirt numbers with no squad entry need signal to save. The rest of the " +
                             "lineup is saved; those numbers are lost if you leave now."
                     } else {
                         "The lineup couldn't be saved. Leaving now loses your changes."

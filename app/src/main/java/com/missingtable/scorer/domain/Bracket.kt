@@ -15,8 +15,8 @@ object Bracket {
     enum class Round(val key: String, val heading: String, val slots: Int) {
         ROUND_OF_32("round_of_32", "Round of 32", 16),
         ROUND_OF_16("round_of_16", "Round of 16", 8),
-        QUARTERFINAL("quarterfinal", "Quarterfinals", 4),
-        SEMIFINAL("semifinal", "Semifinals", 2),
+        QUARTERFINAL("quarterfinal", "Quarter-finals", 4),
+        SEMIFINAL("semifinal", "Semi-finals", 2),
         FINAL("final", "Final", 1),
     }
 
@@ -144,9 +144,9 @@ object Bracket {
         return if (hp != null && ap != null) "$base (${if (home) hp else ap})" else "$base"
     }
 
-    /** "Final", "Live", "Cancelled", or null for a match still to play. */
+    /** "FT", "Live", "Cancelled", or null for a match still to play. */
     fun status(m: TournamentMatch): String? = when (m.matchStatus) {
-        "completed", "forfeit" -> "Final"
+        "completed", "forfeit" -> "FT"
         "live", "in_progress" -> "Live"
         "cancelled" -> "Cancelled"
         else -> null

@@ -136,7 +136,7 @@ private fun NotificationsOffDialog(onOpenSettings: () -> Unit, onDismiss: () -> 
         text = {
             Text(
                 "You're following this team, but Missing Table can't notify you. " +
-                    "Turn on notifications in Settings to get kickoff, goals and results."
+                    "Turn on notifications in Settings to get kick-off, goals and results."
             )
         },
         confirmButton = { TextButton(onClick = onOpenSettings) { Text("Open settings") } },

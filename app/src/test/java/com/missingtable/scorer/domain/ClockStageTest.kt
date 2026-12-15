@@ -25,7 +25,7 @@ class ClockStageTest {
     @Test
     fun `kickoff alone means first half`() {
         assertEquals(ClockStage.FIRST_HALF, stage(k = kickoff))
-        assertEquals("HALFTIME", stage(k = kickoff).label)
+        assertEquals("HALF-TIME", stage(k = kickoff).label)
     }
 
     @Test

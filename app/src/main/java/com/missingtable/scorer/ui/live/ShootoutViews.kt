@@ -225,7 +225,7 @@ fun GoToPensDialog(
     var bestOf by remember { mutableIntStateOf(Shootout.DEFAULT_BEST_OF) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Level at full time") },
+        title = { Text("Level at full-time") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Final score: $homeScore – $awayScore. Going to penalties? Or end it now as a draw.")

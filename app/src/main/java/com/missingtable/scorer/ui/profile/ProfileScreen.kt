@@ -118,8 +118,8 @@ fun ProfileScreen(
                         )
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            Stat("Games", "${s.stats.gamesPlayed}")
-                            Stat("Started", "${s.stats.gamesStarted}")
+                            Stat("Apps", "${s.stats.gamesPlayed}")
+                            Stat("Starts", "${s.stats.gamesStarted}")
                             Stat("Minutes", "${s.stats.totalMinutes}")
                             Stat("Goals", "${s.stats.totalGoals}")
                         }
@@ -155,7 +155,7 @@ fun ProfileScreen(
             Text("Following", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (follows.isEmpty()) {
                 Text(
-                    "Follow a team from a match or the table to get its kickoff, goals and results.",
+                    "Follow a team from a match or the table to get its kick-off, goals and results.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

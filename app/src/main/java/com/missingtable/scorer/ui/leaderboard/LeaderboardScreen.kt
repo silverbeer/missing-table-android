@@ -203,7 +203,7 @@ private fun ColumnScope.LeaderboardBody(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                HeaderCell("GP", 36.dp)
+                HeaderCell("Apps", 36.dp)
                 HeaderCell("Goals", 48.dp)
             }
             HorizontalDivider()

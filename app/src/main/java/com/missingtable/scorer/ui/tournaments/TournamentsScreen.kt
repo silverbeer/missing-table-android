@@ -254,7 +254,7 @@ private fun TournamentDetailView(
                         items(roundMatches, key = { "rm-${it.id}" }) { MatchLine(it) { onOpenMatch(it.id) } }
                     }
                     if (rest.isNotEmpty()) {
-                        item(key = "rest") { SectionTitle("Matches") }
+                        item(key = "rest") { SectionTitle("Fixtures & Results") }
                         items(rest, key = { "xm-${it.id}" }) { MatchLine(it) { onOpenMatch(it.id) } }
                     }
                 }

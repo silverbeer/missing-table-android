@@ -16,7 +16,7 @@ enum class ClockStage(val label: String) {
     NOT_STARTED("START MATCH"),
 
     /** First half running. */
-    FIRST_HALF("HALFTIME"),
+    FIRST_HALF("HALF-TIME"),
 
     /** At the interval. */
     HALFTIME("START 2ND HALF"),
@@ -105,8 +105,8 @@ enum class ClockCorrection(val label: String, val action: String) {
     BACK_TO_FIRST_HALF("Back to 1st half", "cancel_halftime"),
 
     /** Clears the second half: the half-time countdown resumes. */
-    BACK_TO_HALF_TIME("Back to half time", "cancel_second_half"),
+    BACK_TO_HALF_TIME("Back to half-time", "cancel_second_half"),
 
     /** Leaves a shootout with no kick yet: back to the end of the 2nd half. */
-    BACK_TO_FULL_TIME("Back to full time", "cancel_shootout"),
+    BACK_TO_FULL_TIME("Back to full-time", "cancel_shootout"),
 }

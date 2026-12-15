@@ -86,8 +86,8 @@ class ClubDayTest {
 
     @Test fun `headline by phase`() {
         val sched = listOf(m(1, IFA, 2), m(2, IFA, 3))
-        assertEquals("Match day · 2 games", ClubDay.headline(sched, ClubDay.Record(0, 0, 0), finalOrNot))
-        assertEquals("Match day · 1 game", ClubDay.headline(sched.take(1), ClubDay.Record(0, 0, 0), finalOrNot))
+        assertEquals("Match day · 2 matches", ClubDay.headline(sched, ClubDay.Record(0, 0, 0), finalOrNot))
+        assertEquals("Match day · 1 match", ClubDay.headline(sched.take(1), ClubDay.Record(0, 0, 0), finalOrNot))
         val mid = listOf(m(1, IFA, 2, hs = 1, aws = 0, status = "completed"), m(2, IFA, 3))
         assertEquals("Day so far · 1 of 2 · 1-0-0", ClubDay.headline(mid, ClubDay.Record(1, 0, 0), finalOrNot))
         val done = mid.map { it.copy(matchStatus = "completed", homeScore = 1, awayScore = 0) }

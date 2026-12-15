@@ -70,7 +70,7 @@ object MotwCopy {
     fun statusLabel(match: MatchSummary, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
         when (state(match)) {
             State.LIVE -> return "Live now"
-            State.FINAL -> return "Full time"
+            State.FINAL -> return "Full-time"
             State.UPCOMING -> Unit
         }
         val kickoff = kickoff(match, zone) ?: return "Time TBC"

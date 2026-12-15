@@ -87,10 +87,10 @@ object ClubDay {
         return Record(w, d, l)
     }
 
-    /** "Match day · 6 games", "Day so far · 3 of 6 · 2-0-1", "Day results · 4-1-1". */
+    /** "Match day · 6 matches", "Day so far · 3 of 6 · 2-0-1", "Day results · 4-1-1". */
     fun headline(matches: List<TournamentMatch>, record: Record, state: (TournamentMatch) -> FestSchedule.State): String {
         val finals = matches.count { state(it) == FestSchedule.State.FINAL }
-        val games = if (matches.size == 1) "1 game" else "${matches.size} games"
+        val games = if (matches.size == 1) "1 match" else "${matches.size} matches"
         val rec = if (record.played > 0) " · $record" else ""
         return when {
             matches.isEmpty() -> ""

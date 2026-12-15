@@ -67,7 +67,7 @@ class NotificationIntentTest {
     @Test
     fun `prefs carry the display labels`() {
         assertEquals(
-            listOf("Kickoff", "Goals", "Halftime", "Full time", "Yellow cards", "Red cards"),
+            listOf("Kick-off", "Goals", "Half-time", "Full-time", "Yellow cards", "Red cards"),
             NotificationIntent.PREFS.map { it.label },
         )
     }
