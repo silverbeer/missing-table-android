@@ -94,8 +94,10 @@ import com.missingtable.scorer.domain.EventStamp
 import com.missingtable.scorer.domain.LineupSlots
 import com.missingtable.scorer.domain.LiveClock
 import com.missingtable.scorer.domain.OnPitch
+import com.missingtable.scorer.domain.SubStaging
 import com.missingtable.scorer.domain.Suspensions
 import com.missingtable.scorer.ui.live.OptimisticLive
+import com.missingtable.scorer.ui.live.StaysOnQuestion
 import com.missingtable.scorer.ui.live.SubPanel
 import com.missingtable.scorer.ui.live.SubTeam
 import com.missingtable.scorer.ui.live.pitchChanges
@@ -223,8 +225,8 @@ fun LineupScreen(
     var leaveAnyway by remember { mutableStateOf<(() -> Unit)?>(null) }
     val saveLock = remember { Mutex() }
     // Now tab: changes staged per team, not yet recorded.
-    var stagedByTeam by remember { mutableStateOf<Map<Int, List<OnPitch.Change>>>(emptyMap()) }
-    fun stagedByTeamNonEmpty() = stagedByTeam.values.any { it.isNotEmpty() }
+    var stagedByTeam by remember { mutableStateOf<Map<Int, SubStaging>>(emptyMap()) }
+    fun stagedByTeamNonEmpty() = stagedByTeam.values.any { it.changes.isNotEmpty() }
     // After kickoff the screen opens on Now when there's a lineup to sub
     // against; set on the first load, then the user's choice.
     var tab by remember { mutableStateOf(LineupTab.STARTING) }
@@ -469,7 +471,7 @@ fun LineupScreen(
 
     fun record(pitch: Map<String, Int>) {
         if (recording) return
-        val net = OnPitch.net(pitch, stagedByTeam[teamId].orEmpty())
+        val net = OnPitch.net(pitch, stagedByTeam[teamId]?.changes.orEmpty())
         if (net.isEmpty()) return
         val at = nowStamps[teamId]?.takeIf { it.minute != null } ?: clockNow()
         val forTeam = teamId
@@ -698,7 +700,8 @@ fun LineupScreen(
                 val changes = merged?.let { pitchChanges(it, teamId) }.orEmpty()
                 val now = LineupSlots.replay(formation, assignments, changes)
                 val pitch = now.slots.takeIf { it.isNotEmpty() }
-                val staged = stagedByTeam[teamId].orEmpty()
+                val staging = stagedByTeam[teamId] ?: SubStaging()
+                val staged = staging.changes
                 val net = pitch?.let { OnPitch.net(it, staged) }.orEmpty()
                 val open = slots.size - assignments.size
                 if (open > 0 && pitch != null) {
@@ -709,21 +712,24 @@ fun LineupScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                 }
+                val subTeam = SubTeam(
+                    teamId, teamName, formation, pitch, roster,
+                    sentOff = merged?.let { sentOffPlayers(it, teamId) }.orEmpty(),
+                    vacated = now.vacated,
+                    ineligible = ineligible,
+                )
+                val setStaging = { next: SubStaging ->
+                    if (staged.isEmpty() && next.changes.isNotEmpty()) nowStamps = nowStamps + (teamId to clockNow())
+                    stagedByTeam = stagedByTeam + (teamId to next)
+                }
                 SubPanel(
-                    team = SubTeam(
-                        teamId, teamName, formation, pitch, roster,
-                        sentOff = merged?.let { sentOffPlayers(it, teamId) }.orEmpty(),
-                        vacated = now.vacated,
-                        ineligible = ineligible,
-                    ),
-                    staged = staged,
-                    onStagedChange = { next ->
-                        if (staged.isEmpty() && next.isNotEmpty()) nowStamps = nowStamps + (teamId to clockNow())
-                        stagedByTeam = stagedByTeam + (teamId to next)
-                    },
+                    team = subTeam,
+                    staging = staging,
+                    onStagingChange = setStaging,
                     onSetLineup = { tab = LineupTab.STARTING },
                 )
                 Spacer(Modifier.height(12.dp))
+                StaysOnQuestion(subTeam, staging, setStaging, Modifier.padding(bottom = 12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { stagedByTeam = stagedByTeam - teamId; nowStamps = nowStamps - teamId },
@@ -1288,7 +1294,7 @@ fun LineupScreen(
     }
 
     discardStaged?.let { go ->
-        val n = stagedByTeam.values.sumOf { it.size }
+        val n = stagedByTeam.values.sumOf { it.changes.size }
         AlertDialog(
             onDismissRequest = { discardStaged = null },
             title = { Text("Subs not recorded") },

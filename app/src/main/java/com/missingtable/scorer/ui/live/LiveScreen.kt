@@ -151,6 +151,8 @@ fun LiveScreen(
     // Sub mode (SB-1228): open flag, the minute SUB was tapped, and the team
     // last subbed so the next open lands on it.
     var subMode by remember { mutableStateOf(false) }
+    // SWITCH rather than SUB opened it (SB-2209): position changes only.
+    var switchMode by remember { mutableStateOf(false) }
     var subStamp by remember { mutableStateOf(EventStamp.UNKNOWN) }
     var lastSubTeam by remember { mutableStateOf<Int?>(null) }
     var flow by remember { mutableStateOf<ActionFlow>(ActionFlow.None) }
@@ -384,8 +386,9 @@ fun LiveScreen(
     }
 
     /** Open sub mode, stamping the minute now like every other entry flow. */
-    fun openSubs(at: EventStamp = EventStamp.from(tapMinute())) {
+    fun openSubs(switching: Boolean = false, at: EventStamp = EventStamp.from(tapMinute())) {
         subStamp = at
+        switchMode = switching
         subMode = true
     }
 
@@ -773,6 +776,14 @@ fun LiveScreen(
                             .weight(1f)
                             .height(52.dp),
                     ) { Text("SUB") }
+                    // Two players trade positions, nobody goes off (SB-2209).
+                    // Open at half time too, like SUB.
+                    OutlinedButton(
+                        onClick = { openSubs(switching = true) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp),
+                    ) { Text("SWITCH", maxLines = 1) }
                     OutlinedButton(
                         onClick = { gated { beginFlow(ActionFlow.CardPickTeam, it) } },
                         modifier = Modifier
@@ -1278,6 +1289,7 @@ fun LiveScreen(
         if (teams.isNotEmpty()) {
             SubModeScreen(
                 teams = teams,
+                switching = switchMode,
                 initialTeamId = lastSubTeam?.takeIf { id -> teams.any { it.id == id } }
                     ?: teams.firstOrNull { it.pitch != null }?.id
                     ?: teams.first().id,

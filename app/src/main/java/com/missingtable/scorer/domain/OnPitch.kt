@@ -10,6 +10,9 @@ package com.missingtable.scorer.domain
  * slot swaps with whoever is there (SB-1352). Rolling subs (off, then back on
  * later) fall out of the same rule. A sent-off player leaves his slot empty
  * for the rest of the match (SB-2117): the team plays a man down.
+ *
+ * Mirrored by frontend/src/utils/onPitch.js in missing-table; change one and
+ * change the other. onPitch.spec.js and OnPitchTest.kt hold the same cases.
  */
 object OnPitch {
 
@@ -42,11 +45,13 @@ object OnPitch {
     /**
      * [current], plus the slots left empty by a sending-off (position code ->
      * the player sent off from it). A teammate moving into the empty slot
-     * moves the gap to where he came from.
+     * moves the gap to where he came from. [gaps] are slots already empty at
+     * the start (same shape as [Pitch.vacated]), for staging on a pitch that
+     * is a player short.
      */
-    fun replay(starting: Map<String, Int>, changes: List<Change>): Pitch {
+    fun replay(starting: Map<String, Int>, changes: List<Change>, gaps: Map<String, Int> = emptyMap()): Pitch {
         val slots = starting.toMutableMap()
-        val vacated = mutableMapOf<String, Int>()
+        val vacated = gaps.toMutableMap()
         val gone = mutableSetOf<Int>()
         fun slotOf(id: Int) = slots.entries.firstOrNull { it.value == id }?.key
         changes.forEach { change ->
@@ -155,6 +160,44 @@ object OnPitch {
     fun stageSwap(staged: List<Change>, pitch: Map<String, Int>, a: String, b: String): List<Change> {
         val id = current(pitch, staged)[a] ?: return staged
         return staged + Move(id, b)
+    }
+
+    /**
+     * The player [inId] came on for stays on after all, at [to]; whoever is at
+     * [to] goes off instead (SB-2202). Gabe on at RCB for Lucas, then Lucas to
+     * RWB: Declan (RWB) is the one replaced. One sub and the moves around it,
+     * so Lucas is never recorded as going off. Nothing changes when [to] is
+     * empty (the team would gain a player) or when the replaced player is
+     * already back on elsewhere.
+     */
+    fun keepOn(staged: List<Change>, pitch: Map<String, Int>, inId: Int, to: String): List<Change> {
+        val shown = current(pitch, staged)
+        val kept = stagedSubFor(staged, inId)?.outId ?: return staged
+        val leaving = shown[to] ?: return staged
+        if (leaving == inId || kept in shown.values) return staged
+        return stageTarget(pitch, staged, shown + (to to kept))
+    }
+
+    /**
+     * The staged changes that turn [pitch] into [target]: one sub per player
+     * who ends up on and was not before, then the moves. Pairs already staged
+     * are kept when they still hold.
+     */
+    private fun stageTarget(pitch: Map<String, Int>, staged: List<Change>, target: Map<String, Int>): List<Change> {
+        val outs = (pitch.values - target.values.toSet()).toMutableSet()
+        val ins = (target.values - pitch.values.toSet()).toMutableSet()
+        val subs = mutableListOf<Sub>()
+        fun pair(outId: Int, inId: Int) {
+            subs += Sub(outId, inId)
+            outs -= outId
+            ins -= inId
+        }
+        staged.filterIsInstance<Sub>().forEach { (outId, inId) ->
+            if (outId != null && inId != null && outId in outs && inId in ins) pair(outId, inId)
+        }
+        ins.toList().forEach { pair(outs.first(), it) }
+        val afterSubs = current(pitch, subs)
+        return subs + target.filter { (pos, id) -> afterSubs[pos] != id }.map { (pos, id) -> Move(id, pos) }
     }
 
     /**

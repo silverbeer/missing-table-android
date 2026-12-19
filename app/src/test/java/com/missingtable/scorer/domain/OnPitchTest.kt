@@ -1,6 +1,8 @@
 package com.missingtable.scorer.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnPitchTest {
@@ -261,5 +263,90 @@ class OnPitchTest {
         assertEquals(false, 17 in now.slots.values)
         assertEquals(mapOf("P11" to 32), now.vacated)
         assertEquals(14, now.slots["P4"])
+    }
+
+    // keepOn: the player who made way stays on (SB-2202, web SB-2201).
+
+    private val start = mapOf("GK" to 1, "LB" to 2, "RCB" to 34, "RWB" to 32, "ST" to 9)
+    private val bench = listOf(35, 36, 37)
+
+    @Test
+    fun `one sub for the player who really goes off, and the moves`() {
+        val staged = OnPitch.stageSub(emptyList(), start, "RCB", 35)
+        val next = OnPitch.keepOn(staged, start, 35, "RWB")
+        assertEquals(
+            listOf(OnPitch.Sub(32, 35), OnPitch.Move(35, "RCB"), OnPitch.Move(34, "RWB")),
+            OnPitch.net(start, next),
+        )
+    }
+
+    @Test
+    fun `takes over the slot of another staged substitute, who then stays off`() {
+        var staged = OnPitch.stageSub(emptyList(), start, "RWB", 36)
+        staged = OnPitch.stageSub(staged, start, "RCB", 35)
+        val next = OnPitch.keepOn(staged, start, 35, "RWB")
+        assertEquals(start + mapOf("RCB" to 35, "RWB" to 34), OnPitch.current(start, next))
+        assertEquals(listOf(OnPitch.Sub(32, 35)), next.filterIsInstance<OnPitch.Sub>())
+    }
+
+    @Test
+    fun `keepOn does nothing for an empty slot, the same slot, or no staged sub`() {
+        val staged = OnPitch.stageSub(emptyList(), start, "RCB", 35)
+        assertSame(staged, OnPitch.keepOn(staged, start, 35, "CB"))
+        assertSame(staged, OnPitch.keepOn(staged, start, 35, "RCB"))
+        assertEquals(emptyList<OnPitch.Change>(), OnPitch.keepOn(emptyList(), start, 35, "RWB"))
+    }
+
+    /**
+     * Every order of three actions on [from]: what is posted always rebuilds
+     * the pitch shown, with the same number of players and nobody twice.
+     * Returns how many states were checked.
+     */
+    private fun walk(from: Map<String, Int>, gaps: Map<String, Int> = emptyMap()): Int {
+        val codes = from.keys + gaps.keys
+        fun steps(staged: List<OnPitch.Change>): List<List<OnPitch.Change>> {
+            val shown = OnPitch.current(from, staged)
+            return buildList {
+                for (a in shown.keys) {
+                    bench.filter { it !in shown.values }.forEach { add(OnPitch.stageSub(staged, from, a, it)) }
+                    codes.filter { it != a }.forEach { add(OnPitch.stageSwap(staged, from, a, it)) }
+                }
+                for (id in bench) for (b in codes) {
+                    OnPitch.keepOn(staged, from, id, b).takeIf { it !== staged }?.let(::add)
+                }
+            }
+        }
+        var level = listOf(emptyList<OnPitch.Change>())
+        var checked = 0
+        repeat(3) {
+            level = level.flatMap(::steps)
+            level.forEach { staged ->
+                val shown = OnPitch.replay(from, staged, gaps)
+                assertEquals("$staged", from.size, shown.slots.values.toSet().size)
+                assertEquals("$staged", from.size, shown.slots.size)
+                assertEquals("$staged", shown, OnPitch.replay(from, OnPitch.net(from, staged), gaps))
+                checked++
+            }
+        }
+        return checked
+    }
+
+    @Test
+    fun `what is posted always lands on the pitch shown`() {
+        assertTrue(walk(start) > 1000)
+    }
+
+    @Test
+    fun `what is posted always lands on the pitch shown, a player short`() {
+        assertTrue(walk(start - "GK", gaps = mapOf("GK" to 1)) > 1000)
+    }
+
+    @Test
+    fun `a staged move into a slot already empty moves the gap`() {
+        val short = mapOf("LB" to 2, "RCB" to 34)
+        assertEquals(
+            OnPitch.Pitch(slots = mapOf("LB" to 2, "GK" to 34), vacated = mapOf("RCB" to 1)),
+            OnPitch.replay(short, listOf(OnPitch.Move(34, "GK")), gaps = mapOf("GK" to 1)),
+        )
     }
 }
