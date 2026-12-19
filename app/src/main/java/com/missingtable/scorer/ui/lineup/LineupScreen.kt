@@ -98,6 +98,7 @@ import com.missingtable.scorer.domain.OnPitch
 import com.missingtable.scorer.domain.SubStaging
 import com.missingtable.scorer.domain.Suspensions
 import com.missingtable.scorer.ui.live.OptimisticLive
+import com.missingtable.scorer.ui.live.MatchChecker
 import com.missingtable.scorer.ui.live.StaysOnQuestion
 import com.missingtable.scorer.ui.live.SubPanel
 import com.missingtable.scorer.ui.live.SubTeam
@@ -369,6 +370,16 @@ fun LineupScreen(
             else -> null
         }
         done
+    }
+
+    // Kick-off warnings in the Start match dialog (SB-2210). The edit just
+    // made may not be queued yet, so save first, then let the queue empty.
+    val checker = remember(matchId) {
+        MatchChecker(
+            fetch = { container.api.matchChecks(matchId) },
+            sync = { saveNow() && container.liveRepo.awaitSent(matchId) },
+            online = { container.connectivity.online.value },
+        )
     }
 
     // Autosave: a short pause after the last edit, so a run of taps queues one
@@ -1237,6 +1248,7 @@ fun LineupScreen(
         StartMatchDialog(
             ageGroupName = ageGroupName,
             stories = stories,
+            checker = checker,
             onDismiss = { startDialog = false },
             onConfirm = { dur ->
                 startDialog = false

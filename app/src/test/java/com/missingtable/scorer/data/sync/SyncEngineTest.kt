@@ -15,7 +15,9 @@ import com.missingtable.scorer.data.db.PendingAction
 import com.missingtable.scorer.data.db.PendingActionDao
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.mockwebserver.Dispatcher
@@ -24,6 +26,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -422,5 +425,34 @@ class SyncEngineTest {
         val head = dao.head()!!
         assertEquals(PendingAction.Status.PENDING, head.status)
         assertTrue(head.lastError!!.startsWith("Bad reply"))
+    }
+
+    @Test
+    fun `awaitSent returns once the match's queue has reached the server`() = runBlocking {
+        dao.insert(goalRow("g1"))
+        dao.insert(goalRow("other", matchId = 8))
+        val sent = async { engine.awaitSent(7) }
+        yield()
+        assertTrue("must wait for the queue", sent.isActive)
+        engine.drain()
+        assertTrue(sent.await())
+    }
+
+    @Test
+    fun `awaitSent gives up when a row of the match was refused`() = runBlocking {
+        dao.insert(goalRow("g1"))
+        responseQueue.add(400)
+        engine.drain()
+        assertFalse(engine.awaitSent(7))
+    }
+
+    @Test
+    fun `awaitSent gives up when another match has paused the queue`() = runBlocking {
+        dao.insert(goalRow("other", matchId = 8))
+        dao.insert(goalRow("g1"))
+        responseQueue.add(400)
+        engine.drain()
+        assertFalse(engine.awaitSent(7))
+        assertTrue("nothing queued for this one", engine.awaitSent(9))
     }
 }

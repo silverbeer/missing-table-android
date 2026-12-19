@@ -112,6 +112,9 @@ class LiveMatchRepository(
      */
     suspend fun deletePendingRow(id: Long): Boolean = dao.deleteIfNotInFlight(id) > 0
 
+    /** Wait for this match's queue to reach the server; see [SyncEngine.awaitSent]. */
+    suspend fun awaitSent(matchId: Int): Boolean = engine.awaitSent(matchId)
+
     suspend fun retryFailed(id: Long) = engine.retryFailed(id)
 
     suspend fun discardFailed(id: Long) = engine.discardFailed(id)

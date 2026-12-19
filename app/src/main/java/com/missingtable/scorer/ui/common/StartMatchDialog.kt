@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +16,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +29,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.domain.HalfDuration
 import com.missingtable.scorer.ui.live.InstagramStoriesSwitch
+import com.missingtable.scorer.ui.live.MatchChecker
+import com.missingtable.scorer.ui.live.MatchChecksCard
 import kotlinx.coroutines.launch
 
 /**
@@ -44,6 +49,8 @@ import kotlinx.coroutines.launch
  *   kickoff is the last moment it can be turned on and still post the
  *   kickoff Story, and the usual path to kickoff (Lineup, then START
  *   MATCH) never passes the Live screen's switch.
+ * @param checker warns about the lineups (SB-2210). It never holds the match
+ *   up: Start match works while it runs, when it warns and when it fails.
  */
 @Composable
 fun StartMatchDialog(
@@ -56,8 +63,12 @@ fun StartMatchDialog(
     confirmLabel: String = "Start match",
     initial: Int? = null,
     stories: InstagramStoriesSwitch? = null,
+    checker: MatchChecker? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val checks = checker?.state?.collectAsState()?.value ?: MatchChecker.State.Idle
+    LaunchedEffect(checker) { checker?.check(MatchChecker.Stage.KICKOFF) }
+    val warned = (checks as? MatchChecker.State.Checked)?.warnings?.isNotEmpty() == true
     var storiesError by remember { mutableStateOf<String?>(null) }
     val default = initial ?: HalfDuration.defaultFor(ageGroupName)
     var typed by remember { mutableStateOf(default.toString()) }
@@ -68,7 +79,12 @@ fun StartMatchDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                MatchChecksCard(
+                    checks,
+                    onRetry = { scope.launch { checker?.check(MatchChecker.Stage.KICKOFF) } },
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
                 Text(
                     "Half length" + (ageGroupName?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.labelMedium,
@@ -151,7 +167,7 @@ fun StartMatchDialog(
             TextButton(
                 enabled = valid,
                 onClick = { onConfirm(parsed ?: default) },
-            ) { Text(confirmLabel) }
+            ) { Text(if (warned) "Start anyway" else confirmLabel) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
