@@ -18,7 +18,9 @@ real reconnect:
 - Retrofit
 - kotlinx.serialization
 
-A major arrives as its own PR. Read its migration notes before merging it.
+A major arrives as its own PR. Read its migration notes before merging it. The
+Compose BOM is numbered by year, so its first update each year looks like a
+major.
 
 If a library needs a newer `compileSdk` or Kotlin, hold that library back until
 the next platform round rather than pulling the platform forward.

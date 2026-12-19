@@ -8,21 +8,24 @@ updates:
       interval: monthly
     open-pull-requests-limit: 10
     groups:
-      # A dependency joins the first group it matches. Kotlin, its compiler
-      # plugins and KSP only work in matching versions, so they move together
-      # even across a major.
+      # Kotlin, its compiler plugins and KSP only work in matching versions, so
+      # they move together even across a major.
       kotlin:
         patterns:
           - "org.jetbrains.kotlin.*"
           - "org.jetbrains.kotlin:*"
           - "com.google.devtools.ksp*"
-      # AGP and the wrapper are left out: each is its own off-season PR.
-      # Majors match no group, so each gets its own PR too.
+      # Majors match no group, so each gets its own PR. AGP and the wrapper are
+      # excluded to get their own too. Kotlin and KSP must be excluded as well:
+      # otherwise this group takes them from the one above.
       minor-and-patch:
         update-types: [minor, patch]
         exclude-patterns:
           - "com.android.*"
           - "gradle-wrapper"
+          - "org.jetbrains.kotlin.*"
+          - "org.jetbrains.kotlin:*"
+          - "com.google.devtools.ksp*"
 
   - package-ecosystem: github-actions
     directory: /
