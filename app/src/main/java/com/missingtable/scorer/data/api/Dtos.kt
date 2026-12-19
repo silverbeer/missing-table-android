@@ -1258,3 +1258,30 @@ data class LeaderboardsCoverage(
     @SerialName("min_gp") val minGp: Int = 6,
     val note: String = "",
 )
+
+/**
+ * Warnings about a live-scored match (SB-2210, backend SB-2204). [stage] is
+ * "kickoff", "full_time", or null when no checks apply now. Each warning also
+ * carries a `code`; it is left out so nothing here can depend on it: a check
+ * added on the backend must show without an app update.
+ */
+@Serializable
+data class MatchChecks(
+    val stage: String? = null,
+    val warnings: List<MatchWarning> = emptyList(),
+)
+
+@Serializable
+data class MatchWarning(
+    @SerialName("team_id") val teamId: Int? = null,
+    @SerialName("team_name") val teamName: String = "",
+    val message: String,
+    val players: List<MatchWarningPlayer> = emptyList(),
+)
+
+@Serializable
+data class MatchWarningPlayer(
+    @SerialName("player_id") val playerId: Int? = null,
+    @SerialName("jersey_number") val jerseyNumber: Int? = null,
+    val name: String? = null,
+)

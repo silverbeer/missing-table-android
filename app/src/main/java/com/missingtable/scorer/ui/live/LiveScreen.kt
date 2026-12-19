@@ -204,6 +204,16 @@ fun LiveScreen(
     val storiesState by stories.state.collectAsState()
     val storiesBusy by stories.busy.collectAsState()
 
+    // Kick-off and full-time warnings (SB-2210), once the queue has emptied.
+    val checker = remember(matchId) {
+        MatchChecker(
+            fetch = { container.api.matchChecks(matchId) },
+            sync = { repo.awaitSent(matchId) },
+            online = { container.connectivity.online.value },
+        )
+    }
+    val checks by checker.state.collectAsState()
+
     // The final-score Instagram post (SB-2119, web SB-2038): previewed in a
     // sheet, online only. Opened by END MATCH once the server has the end, or
     // from its button until it has posted.
@@ -249,6 +259,13 @@ fun LiveScreen(
         openFinalOnEnd = false
         val final = server.instagramFinal?.let { if (finalPostedHere) it.copy(posted = true) else it }
         if (InstagramFinal.offered(final, server.matchEndTime, server.matchStatus)) finalPoster.open()
+    }
+
+    // Full time: check the match, and again when signal returns or a later
+    // correction has been sent.
+    val ended = state?.matchEndTime != null
+    LaunchedEffect(ended, online, pending.isEmpty()) {
+        if (ended && !readOnly) checker.check(MatchChecker.Stage.FULL_TIME)
     }
 
     // Load rosters once both team ids are known. Fetch unfiltered by age
@@ -722,6 +739,14 @@ fun LiveScreen(
                 }
             }
 
+            if (!readOnly && ended) {
+                MatchChecksCard(
+                    checks,
+                    onRetry = { scope.launch { checker.check(MatchChecker.Stage.FULL_TIME) } },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+
             // The shootout, kick by kick, for everyone (SB-2128).
             if (s.shootoutStart != null || s.shootoutKicks.isNotEmpty()) {
                 ShootoutTally(s, Modifier.padding(bottom = 8.dp))
@@ -930,6 +955,7 @@ fun LiveScreen(
         StartMatchDialog(
             ageGroupName = s?.ageGroupName,
             stories = stories,
+            checker = checker,
             onDismiss = { startDialog = false },
             onConfirm = { dur ->
                 startDialog = false

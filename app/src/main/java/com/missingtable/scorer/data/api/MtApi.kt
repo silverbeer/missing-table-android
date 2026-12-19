@@ -421,6 +421,10 @@ interface MtApi {
         @Path("teamId") teamId: Int,
     ): SuspensionRisk
 
+    /** Warnings for the scorer before kick-off and at full time (SB-2210). */
+    @GET("api/matches/{id}/checks")
+    suspend fun matchChecks(@Path("id") matchId: Int): MatchChecks
+
     @POST("api/matches/{id}/live/goal")
     suspend fun postGoal(@Path("id") matchId: Int, @Body body: GoalRequest): JsonObject
 

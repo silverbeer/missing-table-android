@@ -19,6 +19,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -130,6 +131,21 @@ class SyncEngine(
             }
         }
         @Suppress("UNREACHABLE_CODE") DrainResult.EMPTY
+    }
+
+    /**
+     * Wait until everything queued for [matchId] has reached the server.
+     * False as soon as some of it can't: the server refused one of its rows,
+     * or a refused action ahead of it has paused the queue. Offline this
+     * waits for signal, so callers bound it.
+     */
+    suspend fun awaitSent(matchId: Int): Boolean {
+        kick()
+        val settled = dao.observeAll().first { rows ->
+            rows.none { it.matchId == matchId } || rows.any { it.matchId == matchId && it.status == PendingAction.Status.FAILED } ||
+                rows.firstOrNull { !it.isSteppedOver() }?.status == PendingAction.Status.FAILED
+        }
+        return settled.none { it.matchId == matchId }
     }
 
     /** Un-fail the head so the next drain retries it. */
