@@ -50,6 +50,12 @@ fun com.android.build.api.dsl.VariantDimension.firebaseFields(cfg: FirebaseConfi
     buildConfigField("String", "FIREBASE_SENDER_ID", "\"${cfg.senderId}\"")
 }
 
+// The JDK that compiles the app, whichever one runs Gradle. The bytecode
+// target is set separately below; see docs/UPGRADES.md before changing either.
+kotlin {
+    jvmToolchain(17)
+}
+
 android {
     namespace = "com.missingtable.scorer"
     compileSdk = 36

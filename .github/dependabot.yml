@@ -1,0 +1,33 @@
+# Monthly dependency updates. How to handle each kind of PR: docs/UPGRADES.md.
+version: 2
+updates:
+  # gradle/libs.versions.toml and the Gradle wrapper.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 10
+    groups:
+      # A dependency joins the first group it matches. Kotlin, its compiler
+      # plugins and KSP only work in matching versions, so they move together
+      # even across a major.
+      kotlin:
+        patterns:
+          - "org.jetbrains.kotlin.*"
+          - "org.jetbrains.kotlin:*"
+          - "com.google.devtools.ksp*"
+      # AGP and the wrapper are left out: each is its own off-season PR.
+      # Majors match no group, so each gets its own PR too.
+      minor-and-patch:
+        update-types: [minor, patch]
+        exclude-patterns:
+          - "com.android.*"
+          - "gradle-wrapper"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
