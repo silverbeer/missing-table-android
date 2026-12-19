@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -580,8 +581,63 @@ fun LineupScreen(
         dirty = true
     }
 
+    // The Now tab: who is on the pitch, and what is staged on top of it.
+    val nowTeam = merged?.takeIf { !loading && showTabs && tab == LineupTab.NOW }?.let {
+        val now = LineupSlots.replay(formation, assignments, pitchChanges(it, teamId))
+        SubTeam(
+            teamId, teamName, formation, now.slots.takeIf { on -> on.isNotEmpty() }, roster,
+            sentOff = sentOffPlayers(it, teamId),
+            vacated = now.vacated,
+            ineligible = ineligible,
+        )
+    }
+    val staging = stagedByTeam[teamId] ?: SubStaging()
+    val staged = staging.changes
+    val setStaging = { next: SubStaging ->
+        if (staged.isEmpty() && next.changes.isNotEmpty()) nowStamps = nowStamps + (teamId to clockNow())
+        stagedByTeam = stagedByTeam + (teamId to next)
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
+        // Pinned, so neither the question nor RECORD needs a scroll (SB-2202).
+        bottomBar = {
+            nowTeam?.let { team ->
+                val net = team.pitch?.let { OnPitch.net(it, staged) }.orEmpty()
+                Surface(tonalElevation = 3.dp) {
+                    Column(
+                        Modifier
+                            .navigationBarsPadding()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        StaysOnQuestion(team, staging, setStaging)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { stagedByTeam = stagedByTeam - teamId; nowStamps = nowStamps - teamId },
+                                enabled = staged.isNotEmpty(),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(52.dp),
+                            ) { Text("Clear") }
+                            Button(
+                                onClick = { team.pitch?.let { record(it) } },
+                                enabled = net.isNotEmpty() && !recording,
+                                modifier = Modifier
+                                    .weight(2f)
+                                    .height(52.dp),
+                            ) {
+                                val at = (nowStamps[teamId]?.takeIf { it.minute != null } ?: clockNow()).label()
+                                Text(
+                                    if (net.isEmpty()) "RECORD"
+                                    else "RECORD ${net.size}" + (at?.let { " at $it" } ?: ""),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
         topBar = {
             TopAppBar(
                 title = { Text("$teamName lineup") },
@@ -696,15 +752,9 @@ fun LineupScreen(
                 return@Column
             }
 
-            if (showTabs && tab == LineupTab.NOW) {
-                val changes = merged?.let { pitchChanges(it, teamId) }.orEmpty()
-                val now = LineupSlots.replay(formation, assignments, changes)
-                val pitch = now.slots.takeIf { it.isNotEmpty() }
-                val staging = stagedByTeam[teamId] ?: SubStaging()
-                val staged = staging.changes
-                val net = pitch?.let { OnPitch.net(it, staged) }.orEmpty()
+            if (nowTeam != null) {
                 val open = slots.size - assignments.size
-                if (open > 0 && pitch != null) {
+                if (open > 0 && nowTeam.pitch != null) {
                     Text(
                         "$open starting ${if (open == 1) "slot is" else "slots are"} empty — fill them in Starting XI.",
                         style = MaterialTheme.typography.bodySmall,
@@ -712,47 +762,13 @@ fun LineupScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                 }
-                val subTeam = SubTeam(
-                    teamId, teamName, formation, pitch, roster,
-                    sentOff = merged?.let { sentOffPlayers(it, teamId) }.orEmpty(),
-                    vacated = now.vacated,
-                    ineligible = ineligible,
-                )
-                val setStaging = { next: SubStaging ->
-                    if (staged.isEmpty() && next.changes.isNotEmpty()) nowStamps = nowStamps + (teamId to clockNow())
-                    stagedByTeam = stagedByTeam + (teamId to next)
-                }
                 SubPanel(
-                    team = subTeam,
+                    team = nowTeam,
                     staging = staging,
                     onStagingChange = setStaging,
                     onSetLineup = { tab = LineupTab.STARTING },
                 )
                 Spacer(Modifier.height(12.dp))
-                StaysOnQuestion(subTeam, staging, setStaging, Modifier.padding(bottom = 12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { stagedByTeam = stagedByTeam - teamId; nowStamps = nowStamps - teamId },
-                        enabled = staged.isNotEmpty(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                    ) { Text("Clear") }
-                    Button(
-                        onClick = { pitch?.let { record(it) } },
-                        enabled = net.isNotEmpty() && !recording,
-                        modifier = Modifier
-                            .weight(2f)
-                            .height(52.dp),
-                    ) {
-                        val at = (nowStamps[teamId]?.takeIf { it.minute != null } ?: clockNow()).label()
-                        Text(
-                            if (net.isEmpty()) "RECORD"
-                            else "RECORD ${net.size}" + (at?.let { " at $it" } ?: ""),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { leave(then = onStartMatch) },
                     modifier = Modifier
