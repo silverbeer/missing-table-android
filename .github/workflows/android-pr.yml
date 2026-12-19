@@ -31,7 +31,7 @@ jobs:
           packages: platform-tools platforms;android-36
 
       - name: Set up Gradle (with caching)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Compile debug APK
         run: ./gradlew --no-daemon assembleLocalDebug
