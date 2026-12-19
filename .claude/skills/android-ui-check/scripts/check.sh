@@ -61,7 +61,9 @@ cmd_start() {
   fi
   (cd "$REPO" && ./gradlew -q assembleLocalDebug)
   wait_for 180 "the emulator to boot" booted
-  "$ADB" install -r "$REPO/app/build/outputs/apk/local/debug/app-local-debug.apk"
+  # The package service can come up after boot is reported, so retry.
+  wait_for 60 "the app to install" \
+    "$ADB" install -r "$REPO/app/build/outputs/apk/local/debug/app-local-debug.apk"
 }
 
 # Signed in with empty app data, so an earlier run's queue can't leak in.

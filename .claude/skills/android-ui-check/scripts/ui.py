@@ -3,7 +3,8 @@
 ui.py step...
 
   tap=TEXT wait=TEXT gone=TEXT   TEXT is a regex matching the whole label
-  type=TEXT  back  scroll        scroll moves down one screen
+  type=TEXT                      into the field just tapped
+  back  scroll                   scroll moves down one screen
   launch                         restart the app
   net=on|off                     Wi-Fi and mobile data
   shot=NAME  texts               screenshot; list what is on screen
@@ -44,16 +45,18 @@ def pick_emulator():
         os.environ["ANDROID_SERIAL"] = found[0]
 
 
-def nodes():
+def dump():
+    """Every node as (attributes, [x1, y1, x2, y2]); empty if the dump failed."""
     raw = adb("exec-out", "uiautomator dump /dev/tty").decode(errors="replace")
     i, j = raw.find("<?xml"), raw.rfind("</hierarchy>")
     if i < 0 or j < 0:
         return []
-    out = []
-    for n in ET.fromstring(raw[i:j + 12]).iter("node"):
-        box = list(map(int, re.findall(r"\d+", n.get("bounds"))))
-        out += [(t, box) for t in {n.get("text"), n.get("content-desc")} - {"", None}]
-    return out
+    return [(n.attrib, list(map(int, re.findall(r"\d+", n.get("bounds")))))
+            for n in ET.fromstring(raw[i:j + 12]).iter("node")]
+
+
+def nodes():
+    return [(t, box) for a, box in dump() for t in {a.get("text"), a.get("content-desc")} - {"", None}]
 
 
 def shot(name):
@@ -81,6 +84,25 @@ def find(pattern, want=True):
             fail(f"{'no' if want else 'still'} {pattern!r}; on screen: {[n[0] for n in seen]}")
 
 
+def tap(pattern):
+    x1, y1, x2, y2 = find(pattern)[-1][1]
+    adb("shell", f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+
+
+def type_into(pattern, text):
+    """Wait for focus first: right after boot it lags, and the text lands in the last field."""
+    end = time.time() + TIMEOUT
+    while True:
+        x1, y1, x2, y2 = find(pattern)[-1][1]
+        if any(a.get("focused") == "true" and b[0] <= x1 and b[1] <= y1 and b[2] >= x2 and b[3] >= y2
+               and a.get("class") == "android.widget.EditText" for a, b in dump()):
+            adb("shell", f"input text '{text}'")
+            return
+        if time.time() > end:
+            fail(f"{pattern!r} never took focus")
+        tap(pattern)
+
+
 def mock(path, method="GET"):
     req = urllib.request.Request("http://127.0.0.1:8000/_mock/" + path, method=method)
     return json.loads(urllib.request.urlopen(req, timeout=5).read())
@@ -102,16 +124,15 @@ def expect_writes(value):
     print("writes", got)
 
 
-def step(kind, value):
+def step(kind, value, tapped):
     if kind == "tap":
-        x1, y1, x2, y2 = find(value)[-1][1]
-        adb("shell", f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        tap(value)
     elif kind == "wait":
         find(value)
     elif kind == "gone":
         find(value, want=False)
     elif kind == "type":
-        adb("shell", f"input text '{value}'")
+        type_into(tapped, value)
     elif kind == "back":
         adb("shell", "input keyevent 4")
     elif kind == "scroll":
@@ -140,6 +161,9 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     pick_emulator()
+    last_tap = None
     for arg in sys.argv[1:]:
         name, _, rest = arg.partition("=")
-        step(name, rest)
+        step(name, rest, last_tap)
+        if name == "tap":
+            last_tap = rest
