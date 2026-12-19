@@ -65,7 +65,7 @@ jobs:
         run: ./gradlew --no-daemon assembleProdRelease
 
       - name: Upload APK as workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: missingtable-prod-release
           path: app/build/outputs/apk/prod/release/app-prod-release.apk
@@ -114,7 +114,7 @@ jobs:
 
       - name: Upload Maestro debug artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: maestro-debug
           path: ~/.maestro/tests/
