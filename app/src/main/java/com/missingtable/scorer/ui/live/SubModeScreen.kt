@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,9 +49,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -57,6 +64,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.missingtable.scorer.data.api.RosterPlayer
 import com.missingtable.scorer.domain.Formations
 import com.missingtable.scorer.domain.OnPitch
+import com.missingtable.scorer.domain.SubStaging
 import com.missingtable.scorer.ui.common.PitchCanvas
 
 /** One team's current XI as sub mode needs it. */
@@ -82,6 +90,12 @@ data class SubTeam(
  * pitch can also swap positions with a teammate (SB-1352) — a sub often comes
  * with a reshuffle. DONE posts each sub and each net position change as an
  * event, all at the minute SUB was tapped.
+ *
+ * After a sub is picked, the player who made way can be kept on in another
+ * position, and then that position's player goes off instead (SB-2202).
+ *
+ * With [switching] (SB-2209) nobody comes on or goes off: tap two players and
+ * they trade positions.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,17 +106,20 @@ fun SubModeScreen(
     onDone: (Map<Int, List<OnPitch.Change>>) -> Unit,
     onClose: () -> Unit,
     onSetLineup: () -> Unit,
+    switching: Boolean = false,
 ) {
     var teamId by remember { mutableStateOf(initialTeamId) }
     // Staged changes per team, in the order they were made.
-    var stagedByTeam by remember { mutableStateOf<Map<Int, List<OnPitch.Change>>>(emptyMap()) }
+    var stagedByTeam by remember { mutableStateOf<Map<Int, SubStaging>>(emptyMap()) }
 
     val team = teams.firstOrNull { it.id == teamId } ?: teams.first()
     // What DONE will post, per team: swapping and swapping back nets to nothing.
     val netByTeam = teams.associate { t ->
-        t.id to (t.pitch?.let { OnPitch.net(it, stagedByTeam[t.id].orEmpty()) } ?: emptyList())
+        t.id to (t.pitch?.let { OnPitch.net(it, stagedByTeam[t.id]?.changes.orEmpty()) } ?: emptyList())
     }.filterValues { it.isNotEmpty() }
     val pending = netByTeam.values.sumOf { it.size }
+    val staging = stagedByTeam[team.id] ?: SubStaging()
+    val setStaging = { next: SubStaging -> stagedByTeam = stagedByTeam + (team.id to next) }
 
     Dialog(
         onDismissRequest = onClose,
@@ -111,10 +128,10 @@ fun SubModeScreen(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(listOfNotNull("Subs", minuteLabel).joinToString(" · ")) },
+                    title = { Text(listOfNotNull(if (switching) "Switch positions" else "Subs", minuteLabel).joinToString(" · ")) },
                     navigationIcon = {
                         IconButton(onClick = onClose) {
-                            Icon(Icons.Filled.Close, contentDescription = "Cancel subs")
+                            Icon(Icons.Filled.Close, contentDescription = if (switching) "Cancel switch" else "Cancel subs")
                         }
                     },
                     actions = {
@@ -124,6 +141,21 @@ fun SubModeScreen(
                         ) { Text(if (pending > 0) "DONE ($pending)" else "DONE") }
                     },
                 )
+            },
+            // Pinned, so the question never needs a scroll.
+            bottomBar = {
+                if (!switching && team.pitch != null && staging.question(team.pitch) != null) {
+                    Surface(tonalElevation = 3.dp) {
+                        StaysOnQuestion(
+                            team,
+                            staging,
+                            setStaging,
+                            Modifier
+                                .navigationBarsPadding()
+                                .padding(12.dp),
+                        )
+                    }
+                }
             },
         ) { padding ->
             Column(
@@ -138,7 +170,11 @@ fun SubModeScreen(
                         val n = netByTeam[t.id].orEmpty().size
                         FilterChip(
                             selected = t.id == team.id,
-                            onClick = { teamId = t.id },
+                            onClick = {
+                                // Half-made taps don't survive a team change.
+                                stagedByTeam = stagedByTeam + (team.id to staging.settled())
+                                teamId = t.id
+                            },
                             label = {
                                 Text(
                                     if (n > 0) "${t.name} ($n)" else t.name,
@@ -153,9 +189,10 @@ fun SubModeScreen(
                 Spacer(Modifier.height(6.dp))
                 SubPanel(
                     team = team,
-                    staged = stagedByTeam[team.id].orEmpty(),
-                    onStagedChange = { stagedByTeam = stagedByTeam + (team.id to it) },
+                    staging = staging,
+                    onStagingChange = setStaging,
                     onSetLineup = onSetLineup,
+                    switching = switching,
                 )
                 Spacer(Modifier.height(24.dp))
             }
@@ -166,38 +203,66 @@ fun SubModeScreen(
 /**
  * One team's pitch for staging subs and position swaps — the body of sub
  * mode, also the lineup screen's Now tab (SB-1504). Holds no state of its
- * own: the caller owns [staged] and decides when to post [OnPitch.net].
+ * own: the caller owns [staging], decides when to post [OnPitch.net], and
+ * places [StaysOnQuestion] where the scorer will see it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubPanel(
     team: SubTeam,
-    staged: List<OnPitch.Change>,
-    onStagedChange: (List<OnPitch.Change>) -> Unit,
+    staging: SubStaging,
+    onStagingChange: (SubStaging) -> Unit,
     onSetLineup: () -> Unit,
+    switching: Boolean = false,
 ) {
+    val staged = staging.changes
     var pickSlot by remember(team.id) { mutableStateOf<String?>(null) }
     val byId = team.roster.associateBy { it.id }
 
     Column(Modifier.fillMaxWidth()) {
         val pitch = team.pitch
         if (pitch == null) {
-            NoLineup(team.name, onSetLineup)
+            NoLineup(team.name, switching, onSetLineup)
             return@Column
         }
-        val shown = OnPitch.current(pitch, staged)
+        val now = OnPitch.replay(pitch, staged, team.vacated)
+        val shown = now.slots
+        // Slots a sending-off emptied, following any staged move into one: the
+        // gap goes to where that player came from.
+        val gaps = now.vacated
         val marks = Marks.of(pitch, staged, shown)
+        val first = staging.firstPick
+        val onTap: (String) -> Unit = { code ->
+            if (switching) {
+                onStagingChange(staging.tapSwitch(pitch, code))
+            } else {
+                pickSlot = code
+                onStagingChange(staging.opened(pitch, code))
+            }
+        }
 
-        Text(
-            "Tap a player to sub them off or move them to another position.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (team.vacated.isNotEmpty()) {
+        if (switching) {
+            Text(
+                if (first == null) {
+                    "Tap two players to switch them."
+                } else {
+                    "${byId[shown[first]].tag()} ($first) — now tap who to switch with."
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        } else {
+            Text(
+                "Tap a player to sub them off or move them to another position.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (gaps.isNotEmpty()) {
             // A sending-off (SB-2117): the team plays short, and says so.
             Text(
                 "${shown.size} on the pitch — sent off: " +
-                    team.vacated.values.joinToString(", ") { byId[it].tag() },
+                    gaps.values.joinToString(", ") { byId[it].tag() },
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.error,
@@ -206,27 +271,36 @@ fun SubPanel(
         Spacer(Modifier.height(6.dp))
 
         val slots = Formations.presets[team.formation]
-        if (slots != null && (shown.keys + team.vacated.keys).all { code -> slots.any { it.code == code } }) {
-            PitchSlots(slots, shown, team.vacated, marks, byId, onTap = { pickSlot = it })
+        if (slots != null && (shown.keys + gaps.keys).all { code -> slots.any { it.code == code } }) {
+            PitchSlots(slots, shown, gaps, marks, byId, first, onTap)
         } else {
             // A formation this app doesn't draw (saved on the web):
             // same data, as a list.
-            SlotList(shown, team.vacated, marks, byId, onTap = { pickSlot = it })
+            SlotList(shown, gaps, marks, byId, first, onTap)
         }
 
         val net = OnPitch.net(pitch, staged)
-        if (net.isNotEmpty()) {
+        if (net.isNotEmpty() || staging.history.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            net.forEach { change ->
-                Text(
-                    when (change) {
-                        is OnPitch.Sub -> "${byId[change.inId].tag()} ON for ${byId[change.outId].tag()}"
-                        is OnPitch.Move -> "${byId[change.playerId].tag()} → ${change.position}"
-                        // Never staged: sendings-off are card events.
-                        is OnPitch.SentOff -> "${byId[change.playerId].tag()} sent off"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            // Undo beside the list, not under it, where a long one would push
+            // it behind the pinned question.
+            Row(Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    net.forEach { change ->
+                        Text(
+                            when (change) {
+                                is OnPitch.Sub -> "${byId[change.inId].tag()} ON for ${byId[change.outId].tag()}"
+                                is OnPitch.Move -> "${byId[change.playerId].tag()} → ${change.position}"
+                                // Never staged: sendings-off are card events.
+                                is OnPitch.SentOff -> "${byId[change.playerId].tag()} sent off"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                if (staging.history.isNotEmpty()) {
+                    TextButton(onClick = { onStagingChange(staging.undo()) }) { Text("UNDO LAST") }
+                }
             }
         }
     }
@@ -237,11 +311,16 @@ fun SubPanel(
     if (slot != null && pitch != null && here != null) {
         val shown = OnPitch.current(pitch, staged)
         val stagedSub = OnPitch.stagedSubFor(staged, here)
-        fun set(next: List<OnPitch.Change>) {
-            onStagedChange(next)
+        val gaps = OnPitch.replay(pitch, staged, team.vacated).vacated
+        fun set(next: SubStaging) {
+            onStagingChange(next)
             pickSlot = null
         }
-        ModalBottomSheet(onDismissRequest = { pickSlot = null }) {
+        ModalBottomSheet(
+            onDismissRequest = { pickSlot = null },
+            // Half open, the last row of positions is off the screen.
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
             Column {
                 PlayerPickSheet(
                     title = "ON for ${byId[stagedSub?.outId ?: here].tag()} ($slot)",
@@ -250,10 +329,10 @@ fun SubPanel(
                         it.id !in shown.values && it.id !in team.sentOff && it.id !in team.ineligible
                     },
                     extraOption = stagedSub?.let { "UNDO — keep ${byId[it.outId].tag()}" },
-                    onExtra = { set(OnPitch.unstageSub(staged, pitch, slot)) },
+                    onExtra = { set(staging.then(OnPitch.unstageSub(staged, pitch, slot))) },
                     onPick = { inn, _ ->
                         if (inn != null) {
-                            set(OnPitch.stageSub(staged, pitch, slot, inn.id))
+                            set(staging.bringOn(pitch, slot, inn.id))
                         } else {
                             pickSlot = null
                         }
@@ -261,12 +340,86 @@ fun SubPanel(
                 )
                 SwapWith(
                     player = byId[here].tag(),
-                    others = shown.filterKeys { it != slot },
+                    // A teammate's slot (they swap), or one a sending-off
+                    // emptied: someone has to go in goal.
+                    others = (shown.keys + gaps.keys).minus(slot).inSlotOrder(team.formation)
+                        .map { code -> code to shown[code] },
                     byId = byId,
-                    onPick = { other -> set(OnPitch.stageSwap(staged, pitch, slot, other)) },
+                    onPick = { other -> set(staging.then(OnPitch.stageSwap(staged, pitch, slot, other))) },
                 )
             }
         }
+    }
+}
+
+/**
+ * "Lucas goes off, or stays on at…" (SB-2202). The sub is already staged and
+ * the default, going off, needs no tap; this only matters when the player who
+ * made way stays on somewhere else. Draws nothing when there is no question.
+ */
+@Composable
+fun StaysOnQuestion(
+    team: SubTeam,
+    staging: SubStaging,
+    onStagingChange: (SubStaging) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pitch = team.pitch ?: return
+    val q = staging.question(pitch) ?: return
+    val byId = team.roster.associateBy { it.id }
+    val shown = OnPitch.current(pitch, staging.changes)
+    val out = byId[q.outId].tag()
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            buildAnnotatedString {
+                append("${byId[q.inId].tag()} on at ${q.at}. ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("$out goes off") }
+                append(", or stays on at:")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        q.codes.inSlotOrder(team.formation).chunked(STAYS_ON_COLUMNS).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { code ->
+                    val label = "$out stays on at $code, ${byId[shown[code]].tag()} goes off"
+                    OutlinedButton(
+                        onClick = { onStagingChange(staging.keepOn(pitch, q.inId, code)) },
+                        contentPadding = PaddingValues(2.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .semantics { contentDescription = label },
+                    ) { SlotLabel(code, shown[code], byId) }
+                }
+                repeat(STAYS_ON_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+private const val STAYS_ON_COLUMNS = 5
+
+/** Position codes in the formation's slot order; ones it doesn't know go last. */
+private fun Collection<String>.inSlotOrder(formation: String): List<String> {
+    val order = Formations.presets[formation].orEmpty().map { it.code }
+    return sortedBy { code -> order.indexOf(code).let { if (it < 0) order.size else it } }
+}
+
+/** A position and the number of whoever is there, for a small button. */
+@Composable
+private fun SlotLabel(code: String, playerId: Int?, byId: Map<Int, RosterPlayer>) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(code, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(
+            if (playerId == null) {
+                "empty"
+            } else {
+                byId[playerId]?.let { p -> p.jerseyNumber?.let { "#$it" } ?: p.nameOnly } ?: "?"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -288,17 +441,17 @@ private data class Marks(val cameOnFor: Map<String, Int?>, val movedFrom: Map<St
     }
 }
 
-/** "Or move <player> to…" — the on-pitch teammates to swap positions with (SB-1352). */
+/** "Or move <player> to…" — a teammate's position to swap into (SB-1352), or an empty one (SB-2202). */
 @Composable
 private fun SwapWith(
     player: String,
-    others: Map<String, Int>,
+    others: List<Pair<String, Int?>>,
     byId: Map<Int, RosterPlayer>,
     onPick: (String) -> Unit,
 ) {
     if (others.isEmpty()) return
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-        Text("Or swap $player's position with", style = MaterialTheme.typography.titleMedium)
+        Text("Or move $player to", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
@@ -308,21 +461,13 @@ private fun SwapWith(
                 .fillMaxWidth()
                 .heightIn(max = 260.dp),
         ) {
-            items(others.entries.toList(), key = { it.key }) { (code, id) ->
+            items(others, key = { it.first }) { (code, id) ->
                 OutlinedButton(
                     onClick = { onPick(code) },
                     contentPadding = PaddingValues(4.dp),
                     modifier = Modifier.height(64.dp),
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(code, fontWeight = FontWeight.Bold)
-                        Text(
-                            byId[id]?.let { p -> p.jerseyNumber?.let { "#$it" } ?: p.nameOnly } ?: "?",
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    SlotLabel(code, id, byId)
                 }
             }
         }
@@ -340,6 +485,8 @@ private fun PitchSlots(
     vacated: Map<String, Int>,
     marks: Marks,
     byId: Map<Int, RosterPlayer>,
+    // Switch mode's first tap; an empty slot can only be tapped after it.
+    firstPick: String?,
     onTap: (String) -> Unit,
 ) {
     BoxWithConstraints(
@@ -360,12 +507,14 @@ private fun PitchSlots(
                         byId[gone],
                         Modifier.offset(x = w * slot.x - 36.dp, y = h * slot.y - markerSize / 2),
                         markerSize,
+                        onTap = if (firstPick != null) ({ onTap(slot.code) }) else null,
                     )
                 }
                 return@forEach
             }
             val player = byId[playerId]
             val swapped = slot.code in marks.cameOnFor || slot.code in marks.movedFrom
+            val picked = slot.code == firstPick
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -375,8 +524,12 @@ private fun PitchSlots(
                 Surface(
                     onClick = { onTap(slot.code) },
                     shape = CircleShape,
-                    color = if (swapped) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                    border = BorderStroke(if (swapped) 3.dp else 1.dp, Color.White),
+                    color = when {
+                        picked -> PickedAmber
+                        swapped -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                    border = BorderStroke(if (swapped || picked) 3.dp else 1.dp, Color.White),
                     modifier = Modifier.size(markerSize),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -384,10 +537,10 @@ private fun PitchSlots(
                             "${player?.jerseyNumber ?: "?"}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (swapped) {
-                                MaterialTheme.colorScheme.onTertiary
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
+                            color = when {
+                                picked -> Color.Black
+                                swapped -> MaterialTheme.colorScheme.onTertiary
+                                else -> MaterialTheme.colorScheme.onPrimary
                             },
                             textAlign = TextAlign.Center,
                         )
@@ -424,13 +577,16 @@ private fun PitchSlots(
 }
 
 /**
- * A slot emptied by a sending-off (SB-2117): a red marker, not tappable —
- * nobody can be brought on into it.
+ * A slot emptied by a sending-off (SB-2117): a red marker. Nobody can be
+ * brought on into it; [onTap] is set only while a teammate is being switched
+ * into it (SB-2209).
  */
 @Composable
-private fun SentOffSlot(player: RosterPlayer?, modifier: Modifier, markerSize: Dp) {
+private fun SentOffSlot(player: RosterPlayer?, modifier: Modifier, markerSize: Dp, onTap: (() -> Unit)?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier.width(72.dp)) {
         Surface(
+            onClick = { onTap?.invoke() },
+            enabled = onTap != null,
             shape = CircleShape,
             color = SentOffRed,
             border = BorderStroke(1.dp, Color.White),
@@ -457,6 +613,7 @@ private fun SentOffSlot(player: RosterPlayer?, modifier: Modifier, markerSize: D
 }
 
 private val SentOffRed = Color(0xFFC62828)
+private val PickedAmber = Color(0xFFFFC107)
 
 @Composable
 private fun SlotList(
@@ -464,11 +621,15 @@ private fun SlotList(
     vacated: Map<String, Int>,
     marks: Marks,
     byId: Map<Int, RosterPlayer>,
+    // Switch mode's first tap; an empty slot can only be tapped after it.
+    firstPick: String?,
     onTap: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         vacated.filterKeys { it !in shown }.forEach { (code, playerId) ->
             Surface(
+                onClick = { onTap(code) },
+                enabled = firstPick != null,
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.errorContainer,
                 modifier = Modifier
@@ -496,7 +657,12 @@ private fun SlotList(
             Surface(
                 onClick = { onTap(code) },
                 shape = MaterialTheme.shapes.medium,
-                color = if (swapped) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                color = when {
+                    code == firstPick -> PickedAmber
+                    swapped -> MaterialTheme.colorScheme.tertiaryContainer
+                    else -> MaterialTheme.colorScheme.primaryContainer
+                },
+                contentColor = if (code == firstPick) Color.Black else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -517,10 +683,11 @@ private fun SlotList(
 }
 
 @Composable
-private fun NoLineup(teamName: String, onSetLineup: () -> Unit) {
+private fun NoLineup(teamName: String, switching: Boolean, onSetLineup: () -> Unit) {
     Column(Modifier.padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            "No lineup saved for $teamName. Set the starting XI first — subs are tracked against it.",
+            "No lineup saved for $teamName. Set the starting XI first — " +
+                "${if (switching) "positions" else "subs"} are tracked against it.",
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
