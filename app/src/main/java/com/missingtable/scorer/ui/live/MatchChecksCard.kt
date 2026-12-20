@@ -12,7 +12,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.data.api.MatchWarning
@@ -35,7 +34,7 @@ fun MatchChecksCard(state: MatchChecker.State, onRetry: () -> Unit, modifier: Mo
         is MatchChecker.State.Failed -> Panel(modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(state.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = onRetry) { Text("Retry", color = WarningText) }
+                TextButton(onClick = onRetry) { Text("Retry", color = MaterialTheme.colorScheme.onTertiaryContainer) }
             }
         }
         is MatchChecker.State.Checked -> if (state.warnings.isNotEmpty()) {
@@ -69,14 +68,11 @@ internal fun MatchWarning.playerList(): String = players.joinToString(", ") { p 
 @Composable
 private fun Panel(modifier: Modifier, content: @Composable () -> Unit) {
     Surface(
-        color = WarningBackground,
-        contentColor = WarningText,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         shape = MaterialTheme.shapes.medium,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
     }
 }
-
-private val WarningBackground = Color(0xFFFFF3CD)
-private val WarningText = Color(0xFF5C4300)

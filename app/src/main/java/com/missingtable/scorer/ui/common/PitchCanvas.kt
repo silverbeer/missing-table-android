@@ -2,14 +2,16 @@ package com.missingtable.scorer.ui.common
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.missingtable.scorer.ui.theme.mt
 
-private val PitchGreen = Color(0xFF2E7D46)
+// White on grass in both modes, so not a theme colour.
 private val PitchLine = Color(0xCCFFFFFF)
 
 /**
@@ -19,8 +21,9 @@ private val PitchLine = Color(0xCCFFFFFF)
  */
 @Composable
 fun PitchCanvas(modifier: Modifier = Modifier.fillMaxSize()) {
+    val grass = MaterialTheme.mt.pitch
     Canvas(modifier) {
-        drawRect(PitchGreen)
+        drawRect(grass)
         val stroke = 3f
         drawRect(PitchLine, style = Stroke(stroke))
         drawLine(PitchLine, Offset(0f, size.height * 0.5f), Offset(size.width, size.height * 0.5f), stroke)

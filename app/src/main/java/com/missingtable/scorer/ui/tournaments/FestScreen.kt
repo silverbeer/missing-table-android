@@ -55,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +79,7 @@ import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.FestTeams
 import com.missingtable.scorer.domain.Rankings
 import com.missingtable.scorer.ui.common.TeamCrest
+import com.missingtable.scorer.ui.theme.mt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -844,7 +846,7 @@ private fun StatusBadge(state: FestSchedule.State, m: TournamentMatch, zone: Zon
         FestSchedule.State.OTHER -> (m.matchStatus ?: "").replaceFirstChar { it.uppercase() }
     }
     val (bg, fg) = when (state) {
-        FestSchedule.State.LIVE -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.onError
+        FestSchedule.State.LIVE -> MaterialTheme.mt.dangerSolid to Color.White
         // Under way by the clock, not by a scorer: the softer tone, not LIVE red.
         FestSchedule.State.IN_PROGRESS -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
         else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant

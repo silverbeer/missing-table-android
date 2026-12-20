@@ -26,6 +26,15 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - Offline or after a failed call, say so. Never imply all is well.
 - Business rules live in the backend. Show its messages; don't restate its rules.
 
+## Colours and components
+
+- `ui/theme/MtColours.kt` is copied from missing-table's `frontend/design/` and
+  never edited here. Change `colours.json` there, then copy the file again.
+- Screens use `MaterialTheme.colorScheme`, or `MaterialTheme.mt` for what
+  Material has no role for: win, loss, pitch, a red fill. No `Color(0x...)`.
+- `error` and `mt.success` are for text. White goes on `mt.dangerSolid`.
+- `ThemeContrastTest` fails if text drops below 4.5:1.
+
 ## Mirrored with the web
 
 Change both sides, with tests:

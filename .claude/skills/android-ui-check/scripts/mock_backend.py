@@ -2,7 +2,8 @@
 
 Match 900, Mock Home (players 101-115) v Mock Away (201-215). Any sign-in works.
 
-Control: POST /_mock/reset?stage=scheduled|first|half|second&red=<player_id>&checks=ok|clean|fail
+Control: POST /_mock/reset?stage=scheduled|first|half|second|pens&red=<player_id>&checks=ok|clean|fail&cup=1
+         cup=1 makes it a tournament match, which adds the Scouting tab.
 Writes:  GET /_mock/log  (every mutating call and /checks read, in arrival order)
 """
 import json
@@ -43,9 +44,9 @@ def event(kind, **kw):
     return e
 
 
-def reset(stage="first", red=None, checks="ok"):
+def reset(stage="first", red=None, checks="ok", cup=None):
     S.clear()
-    S.update(next=1000, events=[], log=[], seen=set(), checks=checks,
+    S.update(next=1000, events=[], log=[], seen=set(), checks=checks, cup=cup, kicks=[], shootout=None,
              lineups={HOME: lineup(HOME), AWAY: lineup(AWAY)},
              clock={"kickoff_time": None, "halftime_start": None, "second_half_start": None,
                     "match_end_time": None})
@@ -56,6 +57,12 @@ def reset(stage="first", red=None, checks="ok"):
         S["clock"].update(kickoff_time=ago(50), halftime_start=ago(4))
     if stage == "second":
         S["clock"].update(kickoff_time=ago(75), halftime_start=ago(30), second_half_start=ago(18))
+    if stage == "pens":
+        S["clock"].update(kickoff_time=ago(110), halftime_start=ago(65), second_half_start=ago(53))
+        S["shootout"] = ago(3)
+        S["kicks"] = [{"id": 500 + i, "match_id": MATCH, "event_type": "penalty_kick", "team_id": t,
+                       "penalty_scored": ok, "created_at": ago(2)}
+                      for i, (t, ok) in enumerate([(HOME, True), (AWAY, True), (HOME, False), (AWAY, True)])]
     if red:
         event("red_card", team_id=int(red) // 100, player_id=int(red), match_minute=12)
 
@@ -69,7 +76,8 @@ def summary():
     return {"id": MATCH, "match_date": now().date().isoformat(), "scheduled_kickoff": now().isoformat(),
             "home_team_id": HOME, "away_team_id": AWAY, "home_team_name": "Mock Home", "away_team_name": "Mock Away",
             "home_score": 0, "away_score": 0, "season_id": 1, "age_group_id": 1, "age_group_name": "U15",
-            "match_type_name": "League", "match_type_id": 1, "can_manage": True, "match_status": status()}
+            "match_type_name": "League", "match_type_id": 1, "can_manage": True, "match_status": status(),
+            **({"tournament_id": 1} if S["cup"] else {})}
 
 
 def live():
@@ -77,7 +85,48 @@ def live():
              ("substitution", "position_change", "red_card", "yellow_card")]
     return {"match_id": MATCH, "match_status": status(), "home_score": 0, "away_score": 0, "half_duration": 45,
             "home_team_id": HOME, "away_team_id": AWAY, "home_team_name": "Mock Home", "away_team_name": "Mock Away",
-            "age_group_name": "U15", "recent_events": S["events"][::-1][:50], "pitch_events": pitch, **S["clock"]}
+            "age_group_name": "U15", "recent_events": S["events"][::-1][:50], "pitch_events": pitch, **S["clock"],
+            **({"shootout_start": S["shootout"], "shootout_best_of": 5, "shootout_eligible": True,
+                "shootout_kicks": S["kicks"]} if S["shootout"] else {})}
+
+
+def table():
+    rows = [("Mock Home", 8, 6, 1, 1, 19, 7, 2, "WWDWW"), ("Mock Away", 8, 5, 2, 1, 15, 8, 0, "WDWLW"),
+            ("Harbour FC", 7, 3, 1, 3, 11, 12, -1, "LWDLW"), ("Valley United", 8, 0, 2, 6, 4, 22, 0, "LLDLL")]
+    return {"standings": [
+        {"team": n, "team_id": i + 1, "played": p, "wins": w, "draws": d, "losses": lo, "goals_for": gf,
+         "goals_against": ga, "goal_difference": gf - ga, "points": 3 * w + d, "position_change": mv,
+         "form": list(f), "points_per_match": round((3 * w + d) / p, 2)}
+        for i, (n, p, w, d, lo, gf, ga, mv, f) in enumerate(rows)]}
+
+
+def past(i, home, away, hs, as_):
+    names = {HOME: "Mock Home", AWAY: "Mock Away", 3: "Harbour FC"}
+    return {"id": 700 + i, "match_date": f"2026-10-{i + 1:02d}", "home_team_id": home, "away_team_id": away,
+            "home_team_name": names[home], "away_team_name": names[away], "home_score": hs, "away_score": as_,
+            "season_name": "2026-2027", "match_type_id": 1, "match_type_name": "Flex" if i % 2 else "League"}
+
+
+def preview():
+    return {"home_team_id": HOME, "away_team_id": AWAY, "has_qop_data": True,
+            "home_qop_rank": 4, "home_qop_rank_change": 2, "away_qop_rank": 9, "away_qop_rank_change": -3,
+            "home_team_recent": [past(1, HOME, 3, 2, 0), past(2, 3, HOME, 1, 1), past(3, HOME, 3, 0, 1)],
+            "away_team_recent": [past(4, AWAY, 3, 0, 2), past(5, 3, AWAY, 0, 3)],
+            "common_opponents": [{"opponent_id": 3, "opponent_name": "Harbour FC",
+                                  "home_team_matches": [past(1, HOME, 3, 2, 0)],
+                                  "away_team_matches": [past(4, AWAY, 3, 0, 2)]}],
+            "head_to_head": [past(6, HOME, AWAY, 2, 1), past(7, AWAY, HOME, 1, 1)]}
+
+
+def matchup():
+    def side(team, name, form):
+        return {"dossier": {"team": {"id": team, "name": name, "pro_academy": team == HOME},
+                            "age_group": {"id": 1, "name": "U15"}, "totals": {"played": 8},
+                            "conferences": [{"division": {"id": 1, "name": "Northeast"}, "position": team,
+                                             "table_size": 12, "wins": 5, "draws": 2, "losses": 1,
+                                             "gf_per_game": 2.1, "ga_per_game": 1.0}],
+                            "form": [{"match_id": i, "result": r} for i, r in enumerate(form)]}, "badges": []}
+    return {"home": side(HOME, "Mock Home", "WWDLW"), "away": side(AWAY, "Mock Away", "LWWDL")}
 
 
 def checks():
@@ -144,7 +193,11 @@ class H(BaseHTTPRequestHandler):
                   "start_date": "2026-08-01", "end_date": "2027-07-31"}
         fixed = {"api/current-season": season, "api/seasons": [season],
                  "api/age-groups": [{"id": 1, "name": "U15"}], "api/match-types": [{"id": 1, "name": "League"}],
-                 "api/match-types/available": [{"id": 1, "name": "League"}],
+                 "api/match-types/available": [{"id": 1, "name": "League", "has_standings": True, "in_division": 4}],
+                 "api/leagues": [{"id": 1, "name": "Homegrown"}], "api/table": table(),
+                 "api/divisions": [{"id": 1, "name": "Northeast", "league_id": 1}],
+                 "api/divisions/available": [{"id": 1, "name": "Northeast", "league_id": 1}],
+                 f"api/matches/preview/{HOME}/{AWAY}": preview(),
                  "api/users/me/team-follows": {"follows": []}, "api/motw": {"motw": None, "picks": []},
                  "api/users/me/notification-preferences": {"preferences": {}}}
         if p in fixed:
@@ -169,6 +222,8 @@ class H(BaseHTTPRequestHandler):
                 S["log"].append([m, p, body])
                 S["lineups"][team] = {"match_id": MATCH, "team_id": team, **body}
             return (S["lineups"].get(team),)
+        if p == "matchup":
+            return (matchup(),)
         if p.startswith("suspension-risk/"):
             return ({"previous_match": None, "players": []},)
         if m not in ("POST", "DELETE"):

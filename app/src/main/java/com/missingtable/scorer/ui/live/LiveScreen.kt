@@ -103,6 +103,7 @@ import com.missingtable.scorer.domain.Postpone
 import com.missingtable.scorer.domain.LiveClock
 import com.missingtable.scorer.domain.MatchClock
 import com.missingtable.scorer.domain.OnPitch
+import com.missingtable.scorer.ui.theme.mt
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -715,8 +716,8 @@ fun LiveScreen(
                         },
                         colors = if (overdue) {
                             ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError,
+                                containerColor = MaterialTheme.mt.dangerSolid,
+                                contentColor = Color.White,
                             )
                         } else {
                             ButtonDefaults.buttonColors()

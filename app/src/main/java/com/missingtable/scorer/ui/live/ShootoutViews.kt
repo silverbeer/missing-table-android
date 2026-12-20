@@ -33,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -43,11 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.data.api.LiveMatchState
 import com.missingtable.scorer.data.api.RosterPlayer
 import com.missingtable.scorer.domain.Shootout
-
-// Scored green / missed red, the web's colours (SB-2127). Each also carries a
-// ✓ / ✕ glyph, so the two never rely on colour alone.
-private val ScoredColor = Color(0xFF22C55E)
-private val MissedColor = Color(0xFFEF4444)
+import com.missingtable.scorer.ui.theme.mt
 
 /**
  * The shootout, kick by kick (SB-2128). Everyone watching sees it: a row per
@@ -96,16 +91,18 @@ private fun KickRow(team: String, kicks: List<Shootout.Kick>, bestOf: Int) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             kicks.forEachIndexed { i, k ->
                 val what = if (k.scored) "scored" else "missed"
+                // Each also carries a ✓ / ✕ glyph, so the two never rely on colour alone.
+                val (bg, fg) = MaterialTheme.mt.result(if (k.scored) "W" else "L")
                 Box(
                     Modifier
                         .size(24.dp)
-                        .background(if (k.scored) ScoredColor else MissedColor, CircleShape)
+                        .background(bg, CircleShape)
                         .semantics { contentDescription = "Kick ${i + 1} ${k.playerName?.let { "$it " } ?: ""}$what" },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         if (k.scored) "✓" else "✕",
-                        color = if (k.scored) Color(0xFF052E16) else Color.White,
+                        color = fg,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -190,7 +187,7 @@ private fun SideControls(
                         onKick(teamId, true, kicker?.id)
                         kicker = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ScoredColor, contentColor = Color(0xFF052E16)),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.mt.win, contentColor = MaterialTheme.mt.onWin),
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp),
@@ -200,7 +197,7 @@ private fun SideControls(
                         onKick(teamId, false, kicker?.id)
                         kicker = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MissedColor, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.mt.loss, contentColor = MaterialTheme.mt.onLoss),
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp),

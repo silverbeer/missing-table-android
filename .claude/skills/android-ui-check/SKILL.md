@@ -29,6 +29,7 @@ A failed step prints what was on screen, saves `failed.png` and exits 1.
 | `red-card` | a red leaves ten on the pitch; one tap on the timeline takes it back; a defender can go in goal |
 | `half-time` | going in early asks first; undo takes it back; two players switch during the break |
 | `offline` | a sub waits in the queue and says so, then sends the sub before the position changes |
+| `looks` | nothing beyond reaching each screen: shots of the main screens, light then dark, for a change to colours or components |
 
 Port 8000 must be free. If the real backend has it, `start` stops and says so:
 ask before stopping the backend.
@@ -56,8 +57,10 @@ python3 $U "reset=stage=second&red=101" launch "tap=Mock Home vs Mock Away" \
 - When several labels match, the last one is tapped, which is the one in the
   open sheet or dialog.
 - `net=off` stays off after a failure. Run `net=on` before anything else.
-- Reset options: `stage=scheduled|first|half|second`, `red=<player_id>`,
-  `checks=ok|clean|fail` (the kick-off and full-time warnings).
+- Reset options: `stage=scheduled|first|half|second|pens`, `red=<player_id>`,
+  `checks=ok|clean|fail` (the kick-off and full-time warnings), `cup=1` (a
+  tournament match, with the Scouting tab).
+- `theme=light|dark` goes before `launch`.
 - The mock is not the backend: it enforces almost no rules and its timeline
   messages are event names. Add a route to `mock_backend.py` when a screen
   needs one.

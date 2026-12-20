@@ -66,6 +66,8 @@ import com.missingtable.scorer.domain.Formations
 import com.missingtable.scorer.domain.OnPitch
 import com.missingtable.scorer.domain.SubStaging
 import com.missingtable.scorer.ui.common.PitchCanvas
+import com.missingtable.scorer.ui.theme.MarkerAmber
+import com.missingtable.scorer.ui.theme.mt
 
 /** One team's current XI as sub mode needs it. */
 data class SubTeam(
@@ -525,7 +527,7 @@ private fun PitchSlots(
                     onClick = { onTap(slot.code) },
                     shape = CircleShape,
                     color = when {
-                        picked -> PickedAmber
+                        picked -> MarkerAmber
                         swapped -> MaterialTheme.colorScheme.tertiary
                         else -> MaterialTheme.colorScheme.primary
                     },
@@ -588,7 +590,7 @@ private fun SentOffSlot(player: RosterPlayer?, modifier: Modifier, markerSize: D
             onClick = { onTap?.invoke() },
             enabled = onTap != null,
             shape = CircleShape,
-            color = SentOffRed,
+            color = MaterialTheme.mt.dangerSolid,
             border = BorderStroke(1.dp, Color.White),
             modifier = Modifier.size(markerSize),
         ) {
@@ -611,9 +613,6 @@ private fun SentOffSlot(player: RosterPlayer?, modifier: Modifier, markerSize: D
         )
     }
 }
-
-private val SentOffRed = Color(0xFFC62828)
-private val PickedAmber = Color(0xFFFFC107)
 
 @Composable
 private fun SlotList(
@@ -658,7 +657,7 @@ private fun SlotList(
                 onClick = { onTap(code) },
                 shape = MaterialTheme.shapes.medium,
                 color = when {
-                    code == firstPick -> PickedAmber
+                    code == firstPick -> MarkerAmber
                     swapped -> MaterialTheme.colorScheme.tertiaryContainer
                     else -> MaterialTheme.colorScheme.primaryContainer
                 },

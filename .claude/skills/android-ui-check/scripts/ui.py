@@ -4,9 +4,10 @@ ui.py step...
 
   tap=TEXT wait=TEXT gone=TEXT   TEXT is a regex matching the whole label
   type=TEXT                      into the field just tapped
-  back  scroll                   scroll moves down one screen
+  back  scroll  right            scroll moves down one screen, right moves a wide table along
   launch                         restart the app
   net=on|off                     Wi-Fi and mobile data
+  theme=light|dark               before launch: changing it restarts the screen
   shot=NAME  texts               screenshot; list what is on screen
   reset=QUERY                    reset the mock, e.g. reset=stage=half&red=101
   log                            print the mock's write log
@@ -137,11 +138,15 @@ def step(kind, value, tapped):
         adb("shell", "input keyevent 4")
     elif kind == "scroll":
         adb("shell", "input swipe 540 1900 540 500 300")
+    elif kind == "right":
+        adb("shell", "input swipe 950 850 150 850 300")
     elif kind == "launch":
         adb("shell", f"am force-stop {PKG}; am start -n {PKG}/com.missingtable.scorer.MainActivity")
     elif kind == "net":
         state = {"on": "enable", "off": "disable"}[value]
         adb("shell", f"svc wifi {state}; svc data {state}")
+    elif kind == "theme":
+        adb("shell", "cmd uimode night " + {"light": "no", "dark": "yes"}[value])
     elif kind == "shot":
         shot(value)
     elif kind == "texts":
