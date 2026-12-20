@@ -4,10 +4,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -27,6 +25,7 @@ import com.missingtable.scorer.data.api.InstagramConferenceTableInfo
 import com.missingtable.scorer.data.api.InstagramConferenceTableRequest
 import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.domain.ConferenceStory
+import com.missingtable.scorer.ui.common.SecondaryButton
 import com.missingtable.scorer.ui.share.StoryCardSheet
 import com.missingtable.scorer.ui.share.StoryPoster
 import kotlin.coroutines.cancellation.CancellationException
@@ -84,9 +83,7 @@ internal fun ConferenceDayButton(
     }
     if (offered.isEmpty()) return
 
-    OutlinedButton(onClick = { open = true }, modifier = modifier.heightIn(min = 48.dp)) {
-        Text("Post to Instagram")
-    }
+    SecondaryButton("Post to Instagram", onClick = { open = true }, modifier = modifier)
     if (!open) return
     val key = keyOf(mode)
     LaunchedEffect(poster, key) { poster.load(key) }
@@ -165,9 +162,7 @@ internal fun ConferenceTableButton(
     }
     if (!offered) return
 
-    OutlinedButton(onClick = { open = true }, modifier = modifier.heightIn(min = 48.dp)) {
-        Text("Post to Instagram")
-    }
+    SecondaryButton("Post to Instagram", onClick = { open = true }, modifier = modifier)
     if (!open) return
     val info = seen[key]
     StoryCardSheet(

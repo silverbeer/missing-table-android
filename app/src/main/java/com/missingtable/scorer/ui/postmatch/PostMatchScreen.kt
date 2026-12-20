@@ -1,6 +1,5 @@
 package com.missingtable.scorer.ui.postmatch
 
-import com.missingtable.scorer.data.api.getLineup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -57,13 +55,14 @@ import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.AppContainer
 import com.missingtable.scorer.data.api.BatchPlayerStatsUpdate
 import com.missingtable.scorer.data.api.GoalEventUpdateRequest
-import com.missingtable.scorer.data.api.PlayerStatEntry
 import com.missingtable.scorer.data.api.LiveMatchState
 import com.missingtable.scorer.data.api.MatchEvent
+import com.missingtable.scorer.data.api.PlayerStatEntry
 import com.missingtable.scorer.data.api.PostMatchCardRequest
 import com.missingtable.scorer.data.api.PostMatchGoalRequest
 import com.missingtable.scorer.data.api.PostMatchSubRequest
 import com.missingtable.scorer.data.api.RosterPlayer
+import com.missingtable.scorer.data.api.getLineup
 import com.missingtable.scorer.domain.MinutesPlayed
 import com.missingtable.scorer.ui.common.MtCard
 import com.missingtable.scorer.ui.common.PrimaryButton
@@ -487,8 +486,8 @@ private fun MinutePick(maxMinute: Int, initial: Int = 1, onConfirm: (Int) -> Uni
 @Composable
 private fun MinuteStepper(minute: Int, maxMinute: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(onClick = { onChange((minute - 5).coerceAtLeast(1)) }) { Text("-5") }
-        OutlinedButton(onClick = { onChange((minute - 1).coerceAtLeast(1)) }) { Text("-1") }
+        SecondaryButton("-5", onClick = { onChange((minute - 5).coerceAtLeast(1)) })
+        SecondaryButton("-1", onClick = { onChange((minute - 1).coerceAtLeast(1)) })
         Text(
             "$minute'",
             style = MaterialTheme.typography.headlineMedium,
@@ -496,8 +495,8 @@ private fun MinuteStepper(minute: Int, maxMinute: Int, onChange: (Int) -> Unit) 
             modifier = Modifier.width(72.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        OutlinedButton(onClick = { onChange((minute + 1).coerceAtMost(maxMinute)) }) { Text("+1") }
-        OutlinedButton(onClick = { onChange((minute + 5).coerceAtMost(maxMinute)) }) { Text("+5") }
+        SecondaryButton("+1", onClick = { onChange((minute + 1).coerceAtMost(maxMinute)) })
+        SecondaryButton("+5", onClick = { onChange((minute + 5).coerceAtMost(maxMinute)) })
     }
 }
 

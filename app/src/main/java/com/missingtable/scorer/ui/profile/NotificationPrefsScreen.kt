@@ -21,7 +21,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -46,6 +45,8 @@ import com.missingtable.scorer.AppContainer
 import com.missingtable.scorer.data.api.NotificationPrefs
 import com.missingtable.scorer.data.api.TestNotificationResponse
 import com.missingtable.scorer.domain.NotificationIntent
+import com.missingtable.scorer.ui.common.EmptyState
+import com.missingtable.scorer.ui.common.SecondaryButton
 import com.missingtable.scorer.ui.common.openNotificationSettings
 import com.missingtable.scorer.ui.common.rememberNotificationsEnabled
 import kotlinx.coroutines.launch
@@ -132,10 +133,7 @@ fun NotificationPrefsScreen(container: AppContainer, onBack: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 if (failed) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Couldn't load your notification settings.")
-                        TextButton(onClick = { attempt++ }) { Text("Retry") }
-                    }
+                    EmptyState("Couldn't load your notification settings.", onRetry = { attempt++ })
                 } else {
                     CircularProgressIndicator()
                 }
@@ -187,11 +185,12 @@ fun NotificationPrefsScreen(container: AppContainer, onBack: () -> Unit) {
                 HorizontalDivider()
             }
             Spacer(Modifier.height(24.dp))
-            OutlinedButton(
+            SecondaryButton(
+                if (sending) "Sending…" else "Send test notification",
                 onClick = { sendTest() },
                 enabled = !sending,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (sending) "Sending…" else "Send test notification") }
+            )
         }
     }
 }

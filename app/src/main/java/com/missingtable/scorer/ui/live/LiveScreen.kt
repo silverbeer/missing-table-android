@@ -1,14 +1,14 @@
 package com.missingtable.scorer.ui.live
 
-import com.missingtable.scorer.data.api.getLineup
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -39,20 +40,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -68,7 +65,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.AppContainer
@@ -80,30 +76,32 @@ import com.missingtable.scorer.data.api.LineupResponse
 import com.missingtable.scorer.data.api.LineupSaveRequest
 import com.missingtable.scorer.data.api.LiveMatchState
 import com.missingtable.scorer.data.api.MatchEvent
-import com.missingtable.scorer.data.api.MessageRequest
 import com.missingtable.scorer.data.api.MatchPatchRequest
+import com.missingtable.scorer.data.api.MessageRequest
 import com.missingtable.scorer.data.api.PenaltyKickRequest
 import com.missingtable.scorer.data.api.PositionChangeRequest
 import com.missingtable.scorer.data.api.RosterPlayer
 import com.missingtable.scorer.data.api.SubstitutionRequest
+import com.missingtable.scorer.data.api.getLineup
 import com.missingtable.scorer.data.auth.Session
 import com.missingtable.scorer.data.db.PendingAction
-import com.missingtable.scorer.domain.skipsWhenFailed
-import com.missingtable.scorer.ui.common.MtCard
-import com.missingtable.scorer.ui.common.StartMatchDialog
-import com.missingtable.scorer.ui.common.TeamCrest
-import com.missingtable.scorer.ui.theme.StatusColors
-import com.missingtable.scorer.domain.ClockStage
-import com.missingtable.scorer.domain.Shootout
-import com.missingtable.scorer.domain.EventStamp
-import com.missingtable.scorer.domain.HalfDuration
 import com.missingtable.scorer.domain.ClockCorrection
+import com.missingtable.scorer.domain.ClockStage
+import com.missingtable.scorer.domain.EventStamp
 import com.missingtable.scorer.domain.HalfTime
 import com.missingtable.scorer.domain.InstagramFinal
-import com.missingtable.scorer.domain.Postpone
 import com.missingtable.scorer.domain.LiveClock
 import com.missingtable.scorer.domain.MatchClock
 import com.missingtable.scorer.domain.OnPitch
+import com.missingtable.scorer.domain.Postpone
+import com.missingtable.scorer.domain.Shootout
+import com.missingtable.scorer.domain.skipsWhenFailed
+import com.missingtable.scorer.ui.common.MtCard
+import com.missingtable.scorer.ui.common.PrimaryButton
+import com.missingtable.scorer.ui.common.SecondaryButton
+import com.missingtable.scorer.ui.common.StartMatchDialog
+import com.missingtable.scorer.ui.common.TeamCrest
+import com.missingtable.scorer.ui.theme.StatusColors
 import com.missingtable.scorer.ui.theme.mt
 import java.time.Duration
 import java.time.Instant
@@ -691,7 +689,13 @@ fun LiveScreen(
                     )
                 }
                 if (stage.hasPrimaryAction) {
-                    Button(
+                    PrimaryButton(
+                        when {
+                            stage != ClockStage.PENALTIES -> stage.label
+                            shootoutWinner == Shootout.Side.HOME -> "END MATCH — ${s.homeTeamName} WIN"
+                            shootoutWinner == Shootout.Side.AWAY -> "END MATCH — ${s.awayTeamName} WIN"
+                            else -> "NOT DECIDED — KEEP GOING"
+                        },
                         onClick = {
                             // Late: it probably kicked off a while ago — offer
                             // to backdate rather than start it now (SB-1350).
@@ -724,19 +728,9 @@ fun LiveScreen(
                             ButtonDefaults.buttonColors()
                         },
                         enabled = stage != ClockStage.PENALTIES || shootoutWinner != null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                    ) {
-                        Text(
-                            when {
-                                stage != ClockStage.PENALTIES -> stage.label
-                                shootoutWinner == Shootout.Side.HOME -> "END MATCH — ${s.homeTeamName} WIN"
-                                shootoutWinner == Shootout.Side.AWAY -> "END MATCH — ${s.awayTeamName} WIN"
-                                else -> "NOT DECIDED — KEEP GOING"
-                            }
-                        )
-                    }
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -794,29 +788,26 @@ fun LiveScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    SecondaryButton(
+                        "SUB",
                         // Subs are not gated on the second half (SB-1504):
                         // half time is when most changes are made. At HT the
                         // clock stamps the end of the first half.
                         onClick = { openSubs() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                    ) { Text("SUB") }
+                        modifier = Modifier.weight(1f),
+                    )
                     // Two players trade positions, nobody goes off (SB-2209).
                     // Open at half time too, like SUB.
-                    OutlinedButton(
+                    SecondaryButton(
+                        "SWITCH",
                         onClick = { openSubs(switching = true) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                    ) { Text("SWITCH", maxLines = 1) }
-                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                    )
+                    SecondaryButton(
+                        "CARD",
                         onClick = { gated { beginFlow(ActionFlow.CardPickTeam, it) } },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                    ) { Text("CARD") }
+                        modifier = Modifier.weight(1f),
+                    )
                 }
                 if (InstagramStoriesSwitch.visible(storiesState)) {
                     Row(
@@ -846,13 +837,11 @@ fun LiveScreen(
                 }
                 val finalState = s.instagramFinal?.let { if (finalPostedHere) it.copy(posted = true) else it }
                 if (InstagramFinal.offered(finalState, s.matchEndTime, s.matchStatus)) {
-                    OutlinedButton(
+                    SecondaryButton(
+                        "Preview Instagram post",
                         onClick = { scope.launch { finalPoster.open() } },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .heightIn(min = 48.dp),
-                    ) { Text("Preview Instagram post") }
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
                 }
             }
 
@@ -1025,7 +1014,7 @@ fun LiveScreen(
             },
             dismissButton = {
                 // The safe choice gets the emphasis: a stray tap is the likely case.
-                Button(onClick = { earlyHalftimeAt = null }) { Text("Keep playing") }
+                PrimaryButton("Keep playing", onClick = { earlyHalftimeAt = null })
             },
         )
     }
@@ -1048,7 +1037,7 @@ fun LiveScreen(
                 }) { Text("Start 2nd half") }
             },
             dismissButton = {
-                Button(onClick = { earlySecondHalf = false }) { Text("Keep half-time") }
+                PrimaryButton("Keep half-time", onClick = { earlySecondHalf = false })
             },
         )
     }
@@ -1082,10 +1071,13 @@ fun LiveScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    correction = null
-                    act(pendingCorrection.label) { correct(pendingCorrection) }
-                }) { Text(pendingCorrection.label) }
+                PrimaryButton(
+                    pendingCorrection.label,
+                    onClick = {
+                        correction = null
+                        act(pendingCorrection.label) { correct(pendingCorrection) }
+                    },
+                )
             },
             dismissButton = { TextButton(onClick = { correction = null }) { Text("Cancel") } },
         )
@@ -1159,7 +1151,7 @@ fun LiveScreen(
                     }
                 }) { Text("Mark postponed") }
             },
-            dismissButton = { Button(onClick = { confirmPostpone = false }) { Text("Cancel") } },
+            dismissButton = { PrimaryButton("Cancel", onClick = { confirmPostpone = false }) },
         )
     }
 
@@ -1243,18 +1235,16 @@ fun LiveScreen(
                     Text("Card type", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                        PrimaryButton(
+                            "YELLOW",
                             onClick = { flow = ActionFlow.CardPickPlayer(currentFlow.teamId, "yellow_card") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(56.dp),
-                        ) { Text("YELLOW") }
-                        Button(
+                            modifier = Modifier.weight(1f),
+                        )
+                        PrimaryButton(
+                            "RED",
                             onClick = { flow = ActionFlow.CardPickPlayer(currentFlow.teamId, "red_card") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(56.dp),
-                        ) { Text("RED") }
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                     Spacer(Modifier.height(24.dp))
                 }
@@ -1419,16 +1409,22 @@ private fun SecondHalfDialog(
                     )
                 }
                 if (backdate != null) {
-                    Button(onClick = { onStart(backdate) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("At ${chatTime(backdate.toString())} (end of break)")
-                    }
-                    OutlinedButton(onClick = { onStart(Instant.now()) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Just now")
-                    }
+                    PrimaryButton(
+                        "At ${chatTime(backdate.toString())} (end of break)",
+                        onClick = { onStart(backdate) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SecondaryButton(
+                        "Just now",
+                        onClick = { onStart(Instant.now()) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 } else {
-                    Button(onClick = { onStart(Instant.now()) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("START 2ND HALF")
-                    }
+                    PrimaryButton(
+                        "START 2ND HALF",
+                        onClick = { onStart(Instant.now()) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         },
@@ -1548,19 +1544,17 @@ private fun TeamPickSheet(s: LiveMatchState, onPick: (Int) -> Unit) {
     Column(Modifier.padding(16.dp)) {
         Text("Which team?", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
-        Button(
+        PrimaryButton(
+            s.homeTeamName,
             onClick = { s.homeTeamId?.let(onPick) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-        ) { Text(s.homeTeamName, maxLines = 1) }
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(8.dp))
-        Button(
+        PrimaryButton(
+            s.awayTeamName,
             onClick = { s.awayTeamId?.let(onPick) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-        ) { Text(s.awayTeamName, maxLines = 1) }
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -1586,12 +1580,7 @@ internal fun PlayerPickSheet(
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
         if (extraOption != null && onExtra != null) {
-            Button(
-                onClick = onExtra,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-            ) { Text(extraOption) }
+            PrimaryButton(extraOption, onClick = onExtra, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
         }
         if (players.isNotEmpty()) {
@@ -1645,7 +1634,7 @@ internal fun PlayerPickSheet(
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
-                Button(onClick = { if (freeText.isNotBlank()) onPick(null, freeText.trim()) }) { Text("OK") }
+                PrimaryButton("OK", onClick = { if (freeText.isNotBlank()) onPick(null, freeText.trim()) })
             }
         }
         Spacer(Modifier.height(24.dp))

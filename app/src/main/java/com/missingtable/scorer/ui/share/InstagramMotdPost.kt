@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +29,7 @@ import com.missingtable.scorer.data.api.InstagramMatchStoryRequest
 import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.domain.InstagramMotd
 import com.missingtable.scorer.domain.ShareCards
+import com.missingtable.scorer.ui.common.SecondaryButton
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.time.Instant
@@ -234,11 +234,12 @@ internal fun <K> StoryPostControls(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    SecondaryButton(
+                        "Cancel",
                         onClick = poster::cancel,
                         enabled = !ui.posting,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    ) { Text("Cancel") }
+                        modifier = Modifier.weight(1f),
+                    )
                     Button(
                         onClick = { scope.launch { poster.confirm() } },
                         enabled = !ui.posting,
@@ -254,10 +255,11 @@ internal fun <K> StoryPostControls(
                     }
                 }
             }
-            else -> OutlinedButton(
+            else -> SecondaryButton(
+                if (ui.posted) "Post to Instagram Story again" else "Post to Instagram Story",
                 onClick = poster::ask,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) { Text(if (ui.posted) "Post to Instagram Story again" else "Post to Instagram Story") }
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         ui.error?.let {
             Text(

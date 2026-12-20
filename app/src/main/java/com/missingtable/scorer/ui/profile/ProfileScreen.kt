@@ -19,7 +19,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,11 +37,12 @@ import com.missingtable.scorer.AppContainer
 import com.missingtable.scorer.BuildConfig
 import com.missingtable.scorer.data.api.PlayerStatsResponse
 import com.missingtable.scorer.data.auth.Session
-import com.missingtable.scorer.ui.common.MtCard
-import com.missingtable.scorer.ui.common.openNotificationSettings
-import com.missingtable.scorer.ui.common.rememberNotificationsEnabled
 import com.missingtable.scorer.data.push.FollowKey
 import com.missingtable.scorer.data.push.key
+import com.missingtable.scorer.ui.common.MtCard
+import com.missingtable.scorer.ui.common.SecondaryButton
+import com.missingtable.scorer.ui.common.openNotificationSettings
+import com.missingtable.scorer.ui.common.rememberNotificationsEnabled
 import com.missingtable.scorer.ui.team.FOLLOW_FAILED
 import com.missingtable.scorer.ui.team.TeamLink
 import com.missingtable.scorer.ui.team.scopeLabel
@@ -227,12 +227,7 @@ fun ProfileScreen(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(
-            onClick = onLogout,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-        ) { Text("Log out") }
+        SecondaryButton("Log out", onClick = onLogout, modifier = Modifier.fillMaxWidth())
     }
 }
 

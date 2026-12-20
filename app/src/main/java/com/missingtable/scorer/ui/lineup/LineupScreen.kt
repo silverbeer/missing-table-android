@@ -1,7 +1,6 @@
 package com.missingtable.scorer.ui.lineup
 
-import com.missingtable.scorer.data.db.PendingAction
-import com.missingtable.scorer.data.api.getLineup
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,18 +38,21 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,34 +74,34 @@ import com.missingtable.scorer.AppContainer
 import com.missingtable.scorer.data.api.BulkRosterPlayer
 import com.missingtable.scorer.data.api.BulkRosterRequest
 import com.missingtable.scorer.data.api.ClockRequest
+import com.missingtable.scorer.data.api.InstagramStoriesRequest
 import com.missingtable.scorer.data.api.LineupPosition
 import com.missingtable.scorer.data.api.LineupSaveRequest
-import com.missingtable.scorer.data.api.RosterPlayer
-import com.missingtable.scorer.domain.Formations
-import com.missingtable.scorer.domain.JerseyList
-import com.missingtable.scorer.ui.common.DestructiveButton
-import com.missingtable.scorer.ui.common.StartMatchDialog
-import com.missingtable.scorer.ui.live.InstagramStoriesSwitch
-import com.missingtable.scorer.data.api.InstagramStoriesRequest
-import com.missingtable.scorer.domain.Positions
-import com.missingtable.scorer.ui.common.PitchCanvas
-import androidx.activity.compose.BackHandler
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableLongStateOf
 import com.missingtable.scorer.data.api.LiveMatchState
 import com.missingtable.scorer.data.api.PositionChangeRequest
+import com.missingtable.scorer.data.api.RosterPlayer
 import com.missingtable.scorer.data.api.SubstitutionRequest
 import com.missingtable.scorer.data.api.SuspensionRisk
+import com.missingtable.scorer.data.api.getLineup
+import com.missingtable.scorer.data.db.PendingAction
 import com.missingtable.scorer.domain.EventStamp
+import com.missingtable.scorer.domain.Formations
+import com.missingtable.scorer.domain.JerseyList
 import com.missingtable.scorer.domain.LineupSlots
 import com.missingtable.scorer.domain.LiveClock
 import com.missingtable.scorer.domain.OnPitch
+import com.missingtable.scorer.domain.Positions
 import com.missingtable.scorer.domain.SubStaging
 import com.missingtable.scorer.domain.Suspensions
-import com.missingtable.scorer.ui.live.OptimisticLive
+import com.missingtable.scorer.ui.common.DestructiveButton
+import com.missingtable.scorer.ui.common.EmptyState
+import com.missingtable.scorer.ui.common.PitchCanvas
+import com.missingtable.scorer.ui.common.PrimaryButton
+import com.missingtable.scorer.ui.common.SecondaryButton
+import com.missingtable.scorer.ui.common.StartMatchDialog
+import com.missingtable.scorer.ui.live.InstagramStoriesSwitch
 import com.missingtable.scorer.ui.live.MatchChecker
+import com.missingtable.scorer.ui.live.OptimisticLive
 import com.missingtable.scorer.ui.live.StaysOnQuestion
 import com.missingtable.scorer.ui.live.SubPanel
 import com.missingtable.scorer.ui.live.SubTeam
@@ -108,10 +110,10 @@ import com.missingtable.scorer.ui.live.sentOffPlayers
 import com.missingtable.scorer.ui.theme.MarkerAmber
 import com.missingtable.scorer.ui.theme.mt
 import java.util.UUID
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 // A jersey field that opens cold costs a tap to focus and another to raise the
 // keyboard — eleven times over a lineup, at kickoff. Focus it on open instead.
@@ -624,13 +626,12 @@ fun LineupScreen(
                     ) {
                         StaysOnQuestion(team, staging, setStaging)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
+                            SecondaryButton(
+                                "Clear",
                                 onClick = { stagedByTeam = stagedByTeam - teamId; nowStamps = nowStamps - teamId },
                                 enabled = staged.isNotEmpty(),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(52.dp),
-                            ) { Text("Clear") }
+                                modifier = Modifier.weight(1f),
+                            )
                             Button(
                                 onClick = { team.pitch?.let { record(it) } },
                                 enabled = net.isNotEmpty() && !recording,
@@ -750,12 +751,11 @@ fun LineupScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (liveFailed) {
-                        Text(
+                        EmptyState(
                             "Couldn't reach the match. Subs need the current pitch.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
+                            Modifier.fillMaxWidth(),
+                            onRetry = { scope.launch { refreshLive() } },
                         )
-                        TextButton(onClick = { scope.launch { refreshLive() } }) { Text("RETRY") }
                     } else {
                         CircularProgressIndicator()
                     }
@@ -780,12 +780,11 @@ fun LineupScreen(
                     onSetLineup = { tab = LineupTab.STARTING },
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(
+                PrimaryButton(
+                    "BACK TO MATCH",
                     onClick = { leave(then = onStartMatch) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                ) { Text("BACK TO MATCH") }
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Spacer(Modifier.height(12.dp))
                 return@Column
             }
@@ -1077,11 +1076,7 @@ fun LineupScreen(
                     keyboardActions = KeyboardActions(onDone = { assignNumber() }),
                     modifier = Modifier.weight(1f),
                 )
-                Button(
-                    onClick = { assignNumber() },
-                    enabled = numberInput.isNotBlank(),
-                    modifier = Modifier.height(52.dp),
-                ) { Text("ASSIGN") }
+                PrimaryButton("ASSIGN", onClick = { assignNumber() }, enabled = numberInput.isNotBlank())
             }
 
             // Roster grid (when a roster exists): tap assigns to the selected
@@ -1220,27 +1215,28 @@ fun LineupScreen(
                         maxLines = 2,
                     )
                 }
-                OutlinedButton(
+                SecondaryButton(
+                    "Copy last",
                     onClick = { scope.launch { copyLastLineup() } },
                     enabled = roster.isNotEmpty(),
-                ) { Text("Copy last") }
-                OutlinedButton(onClick = { bulkOpen = true }) { Text("Numbers") }
-                OutlinedButton(
+                )
+                SecondaryButton("Numbers", onClick = { bulkOpen = true })
+                SecondaryButton(
+                    "Auto-fill",
                     onClick = { autoFill() },
                     enabled = roster.isNotEmpty() && assignments.size < slots.size,
-                ) { Text("Auto-fill") }
+                )
             }
             Spacer(Modifier.height(8.dp))
-            Button(
+            PrimaryButton(
+                if (alreadyStarted) "BACK TO MATCH" else "START MATCH",
                 onClick = {
                     // Already running: save and go back to it rather than
                     // offering to start it again (SB-677).
                     if (alreadyStarted) leave(then = onStartMatch) else startDialog = true
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) { Text(if (alreadyStarted) "BACK TO MATCH" else "START MATCH") }
+                modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(Modifier.height(12.dp))
         }
     }

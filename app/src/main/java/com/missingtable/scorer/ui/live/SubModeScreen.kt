@@ -2,17 +2,17 @@ package com.missingtable.scorer.ui.live
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -66,6 +65,7 @@ import com.missingtable.scorer.domain.Formations
 import com.missingtable.scorer.domain.OnPitch
 import com.missingtable.scorer.domain.SubStaging
 import com.missingtable.scorer.ui.common.PitchCanvas
+import com.missingtable.scorer.ui.common.PrimaryButton
 import com.missingtable.scorer.ui.theme.MarkerAmber
 import com.missingtable.scorer.ui.theme.mt
 
@@ -691,6 +691,6 @@ private fun NoLineup(teamName: String, switching: Boolean, onSetLineup: () -> Un
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onSetLineup) { Text("SET LINEUP") }
+        PrimaryButton("SET LINEUP", onClick = onSetLineup)
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +56,7 @@ import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.domain.InstagramDay
 import com.missingtable.scorer.domain.ShareCards
+import com.missingtable.scorer.ui.common.PrimaryButton
 import com.missingtable.scorer.ui.theme.StatusColors
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -339,9 +339,11 @@ private fun PreviewAndPost(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = onCancel, enabled = !posting) { Text("Cancel") }
         Spacer(Modifier.width(8.dp))
-        Button(onClick = onPost, enabled = !posting && chosen > 0) {
-            Text(if (chosen > 0) InstagramDay.postLabel(chosen) else "Choose a Story to post")
-        }
+        PrimaryButton(
+            if (chosen > 0) InstagramDay.postLabel(chosen) else "Choose a Story to post",
+            onClick = onPost,
+            enabled = !posting && chosen > 0,
+        )
     }
 }
 
@@ -450,6 +452,6 @@ private fun OutcomeView(
             TextButton(onClick = { runCatching { uri.openUri(InstagramDay.STORIES_URL) } }) { Text("View on Instagram") }
             Spacer(Modifier.width(8.dp))
         }
-        Button(onClick = onDone) { Text("Done") }
+        PrimaryButton("Done", onClick = onDone)
     }
 }

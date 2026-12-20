@@ -3,34 +3,24 @@ package com.missingtable.scorer.ui.table
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import androidx.compose.foundation.ScrollState
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.sp
-import com.missingtable.scorer.domain.StandingsSort
-import com.missingtable.scorer.ui.common.TeamCrest
-import com.missingtable.scorer.ui.common.findActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,7 +29,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,27 +39,36 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.missingtable.scorer.AppContainer
 import com.missingtable.scorer.data.api.AgeGroupDto
 import com.missingtable.scorer.data.api.DivisionDto
 import com.missingtable.scorer.data.api.LeagueDto
-import com.missingtable.scorer.data.api.SeasonDto
 import com.missingtable.scorer.data.api.MatchTypeDto
+import com.missingtable.scorer.data.api.SeasonDto
 import com.missingtable.scorer.data.api.StandingRow
 import com.missingtable.scorer.data.api.TableCoverage
-import com.missingtable.scorer.domain.TableCompetitions
-import com.missingtable.scorer.ui.theme.mt
-import kotlinx.coroutines.CancellationException
 import com.missingtable.scorer.domain.Leagues
 import com.missingtable.scorer.domain.Seasons
 import com.missingtable.scorer.domain.StandingsFormat
+import com.missingtable.scorer.domain.StandingsSort
+import com.missingtable.scorer.domain.TableCompetitions
+import com.missingtable.scorer.ui.common.EmptyState
+import com.missingtable.scorer.ui.common.TeamCrest
+import com.missingtable.scorer.ui.common.findActivity
 import com.missingtable.scorer.ui.team.TeamLink
 import com.missingtable.scorer.ui.team.teamSubtitle
+import com.missingtable.scorer.ui.theme.mt
+import kotlinx.coroutines.CancellationException
 
 /**
  * League table with the web's four filters (SB-340), replicating
@@ -309,15 +310,11 @@ fun TableScreen(
             }
 
         when {
-            message != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(message, color = MaterialTheme.colorScheme.error)
-            }
+            message != null -> EmptyState(message)
             rows == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            rows.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(TableCompetitions.emptyNote(coverage), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            rows.isEmpty() -> EmptyState(TableCompetitions.emptyNote(coverage))
             else -> {
                 // One scroll state for the header and every row, so the stat
                 // columns move together and stay aligned (SB-1623).

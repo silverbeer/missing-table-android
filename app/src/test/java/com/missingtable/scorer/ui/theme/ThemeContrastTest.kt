@@ -33,6 +33,7 @@ class ThemeContrastTest {
         readable("$mode onTertiaryContainer", c.onTertiaryContainer, c.tertiaryContainer)
         readable("$mode onError", c.onError, c.error)
         readable("$mode onErrorContainer", c.onErrorContainer, c.errorContainer)
+        readable("$mode muted text on a stripe", c.onSurfaceVariant, c.surfaceVariant)
         readable("$mode snackbar", c.inverseOnSurface, c.inverseSurface)
         readable("$mode snackbar action", c.inversePrimary, c.inverseSurface)
         readable("$mode win", mt.onWin, mt.win)
