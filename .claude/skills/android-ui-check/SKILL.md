@@ -29,6 +29,7 @@ A failed step prints what was on screen, saves `failed.png` and exits 1.
 | `red-card` | a red leaves ten on the pitch; one tap on the timeline takes it back; a defender can go in goal |
 | `half-time` | going in early asks first; undo takes it back; two players switch during the break |
 | `offline` | a sub waits in the queue and says so, then sends the sub before the position changes |
+| `table-offline` | the Table tab says it could not load, and Try again loads it once there is signal |
 | `looks` | nothing beyond reaching each screen: shots of the main screens, light then dark, for a change to colours or components |
 
 Port 8000 must be free. If the real backend has it, `start` stops and says so:

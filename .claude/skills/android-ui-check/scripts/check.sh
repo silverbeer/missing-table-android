@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Emulator checks against the mock API. See ../SKILL.md.
-#   check.sh start | red-card | half-time | offline | looks | stop
+#   check.sh start | red-card | half-time | offline | table-offline | looks | stop
 # `start` records what it started in $MT_UI_OUT; `stop` ends only that.
 set -euo pipefail
 
@@ -107,6 +107,19 @@ cmd_offline() {
   ui net=on "gone=.*pending.*" writes=substitution,position,position shot=offline-synced log
 }
 
+# No signal on the Table tab: it says so, and Try again loads it once there is.
+cmd_table_offline() {
+  trap 'ui net=on' EXIT
+  fresh stage=scheduled
+  # Nothing loaded yet.
+  ui "wait=Mock Home vs Mock Away" net=off tap=Table "wait=Couldn't load the table" shot=table-offline \
+    "tap=Try again" "wait=Couldn't load the table" net=on "tap=Try again" "wait=Harbour FC" \
+    "gone=Couldn't load the table" shot=table-online
+  # Filters loaded, then the signal goes: U15's table must not sit under U16.
+  # A read on the dead connection can take the app's whole 30s timeout to fail.
+  MT_UI_TIMEOUT=60 ui net=off "tap=U16" "gone=Harbour FC" "wait=Couldn't load the table" net=on "tap=Try again" "wait=Harbour FC" writes=
+}
+
 # The main screens, light then dark, for a change to colours or components.
 cmd_looks() {
   trap 'ui theme=light' EXIT
@@ -147,7 +160,7 @@ cmd_stop() {
 cmd="${1:-}"
 case "$cmd" in
   start | stop) ;;
-  red-card | half-time | offline | looks)
+  red-card | half-time | offline | table-offline | looks)
     ANDROID_SERIAL="$(running_emulator)"
     [ -n "$ANDROID_SERIAL" ] && mock_up || { echo "run check.sh start first" >&2; exit 1; }
     export ANDROID_SERIAL
