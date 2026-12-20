@@ -41,6 +41,7 @@ import com.missingtable.scorer.data.api.MatchSummary
 import com.missingtable.scorer.data.api.MatchTypeDto
 import com.missingtable.scorer.data.api.Motw
 import com.missingtable.scorer.data.api.SeasonDto
+import com.missingtable.scorer.ui.common.MtCard
 import com.missingtable.scorer.ui.common.TeamCrest
 import com.missingtable.scorer.domain.AgeGroups
 import com.missingtable.scorer.domain.Competitions
@@ -445,7 +446,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     }
     if (collapsed) return
     items(items, key = { "${title}-${it.id}" }) { m ->
-        Card(modifier = Modifier
+        MtCard(modifier = Modifier
             .fillMaxWidth()
             .clickable { onOpen(m) }) {
             Column(Modifier.padding(12.dp)) {

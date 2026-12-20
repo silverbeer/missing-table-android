@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,6 +43,7 @@ import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.Rankings
 import com.missingtable.scorer.domain.Seasons
 import com.missingtable.scorer.domain.TournamentStandings
+import com.missingtable.scorer.ui.common.MtCard
 
 /**
  * Tournaments tab (SB-324, read-only): list → detail with per-group
@@ -167,7 +166,7 @@ private fun TournamentCards(tournaments: List<TournamentSummary>, onOpen: (Tourn
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(tournaments, key = { it.id }) { t ->
-            Card(Modifier.fillMaxWidth().clickable { onOpen(t) }) {
+            MtCard(Modifier.fillMaxWidth().clickable { onOpen(t) }) {
                 Column(Modifier.padding(12.dp)) {
                     Text(t.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     val dates = listOfNotNull(t.startDate, t.endDate).distinct().joinToString(" → ")
@@ -276,7 +275,7 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun StandingsTable(rows: List<TournamentStandings.Row>) {
     if (rows.isEmpty()) return
-    Card(Modifier.fillMaxWidth()) {
+    MtCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
             Row {
                 Text(
@@ -323,7 +322,7 @@ private fun NumCell(text: String, bold: Boolean = false) {
 @Composable
 private fun MatchLine(m: TournamentMatch, onClick: () -> Unit) {
     // Opens the match's detail + preview (SB-1890).
-    Card(Modifier.fillMaxWidth().clickable(onClickLabel = "Open match preview", onClick = onClick)) {
+    MtCard(Modifier.fillMaxWidth().clickable(onClickLabel = "Open match preview", onClick = onClick)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

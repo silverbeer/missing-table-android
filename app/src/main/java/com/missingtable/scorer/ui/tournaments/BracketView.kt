@@ -24,7 +24,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.missingtable.scorer.data.api.FilterAgeGroup
 import com.missingtable.scorer.data.api.InstagramBracketRequest
+import com.missingtable.scorer.ui.common.EmptyState
 import com.missingtable.scorer.ui.share.BracketShareSheet
 import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.data.api.TournamentBracket
@@ -174,25 +174,12 @@ internal fun BracketView(
 
         val list = matches
         when {
-            error && list == null -> Column(
-                Modifier.fillMaxSize().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text("Could not load this bracket.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { retry++ }) { Text("Try again") }
-            }
+            error && list == null -> EmptyState("Could not load this bracket.", onRetry = { retry++ })
             list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             else -> {
                 val columns = remember(list) { Bracket.columns(list) }
                 if (columns.isEmpty()) {
-                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            "This bracket has no matches yet.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    EmptyState("This bracket has no matches yet.")
                 } else {
                     BracketTree(columns, myTeamId, motdMatchIds, zone, onOpenMatch)
                 }

@@ -89,6 +89,7 @@ import com.missingtable.scorer.data.api.SubstitutionRequest
 import com.missingtable.scorer.data.auth.Session
 import com.missingtable.scorer.data.db.PendingAction
 import com.missingtable.scorer.domain.skipsWhenFailed
+import com.missingtable.scorer.ui.common.MtCard
 import com.missingtable.scorer.ui.common.StartMatchDialog
 import com.missingtable.scorer.ui.common.TeamCrest
 import com.missingtable.scorer.ui.theme.StatusColors
@@ -894,7 +895,7 @@ fun LiveScreen(
                         )
                         return@items
                     }
-                    Card {
+                    MtCard {
                         Row(
                             Modifier
                                 .fillMaxWidth()
