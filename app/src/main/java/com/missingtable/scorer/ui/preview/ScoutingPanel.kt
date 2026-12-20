@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,9 +41,7 @@ import com.missingtable.scorer.data.api.MatchupSide
 import com.missingtable.scorer.data.api.TeamDossier
 import com.missingtable.scorer.domain.Scouting
 import com.missingtable.scorer.ui.common.TeamCrest
-
-private val FormWin = Color(0xFF16A34A)
-private val FormLoss = Color(0xFFDC2626)
+import com.missingtable.scorer.ui.theme.mt
 
 /**
  * The Scouting tab (SB-1897; web SB-1782): each team inside its own tables,
@@ -249,11 +246,7 @@ internal fun FormStrip(form: List<FormEntry>, showTitle: Boolean = true) {
             modifier = Modifier.clearAndSetSemantics { Scouting.formLabel(form)?.let { contentDescription = it } },
         ) {
             form.forEach { f ->
-                val (bg, fg) = when (f.result) {
-                    "W" -> FormWin to Color.White
-                    "L" -> FormLoss to Color.White
-                    else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                val (bg, fg) = MaterialTheme.mt.result(f.result)
                 Box(
                     Modifier
                         .size(22.dp)

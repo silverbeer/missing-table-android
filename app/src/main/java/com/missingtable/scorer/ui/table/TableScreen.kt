@@ -61,6 +61,7 @@ import com.missingtable.scorer.data.api.MatchTypeDto
 import com.missingtable.scorer.data.api.StandingRow
 import com.missingtable.scorer.data.api.TableCoverage
 import com.missingtable.scorer.domain.TableCompetitions
+import com.missingtable.scorer.ui.theme.mt
 import kotlinx.coroutines.CancellationException
 import com.missingtable.scorer.domain.Leagues
 import com.missingtable.scorer.domain.Seasons
@@ -355,7 +356,7 @@ fun TableScreen(
                                 ),
                             )
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        HorizontalDivider()
                     }
                 }
             }
@@ -423,10 +424,6 @@ private val TeamWidthWide = 220.dp
 private val CrestSize = 18.dp
 private val MoveWidth = 40.dp
 private val FormDot = 18.dp
-
-private val WinGreen = Color(0xFF22C55E)
-private val LossRed = Color(0xFFEF4444)
-private val DrawGrey = Color(0xFF9CA3AF)
 
 /**
  * One stat column (SB-1623). Same order as the web: GP, Pts and PPM first so
@@ -551,8 +548,8 @@ private fun StandingLine(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 color = when {
-                    move > 0 -> WinGreen
-                    move < 0 -> LossRed
+                    move > 0 -> MaterialTheme.mt.success
+                    move < 0 -> MaterialTheme.colorScheme.error
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
@@ -581,16 +578,12 @@ private fun FormDots(form: List<String>) {
         horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
     ) {
         form.takeLast(5).forEach { r ->
-            val bg = when (r) {
-                "W" -> WinGreen
-                "L" -> LossRed
-                else -> DrawGrey
-            }
+            val (bg, fg) = MaterialTheme.mt.result(r)
             Box(
                 Modifier.size(FormDot).clip(CircleShape).background(bg),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(r, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(r, color = fg, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

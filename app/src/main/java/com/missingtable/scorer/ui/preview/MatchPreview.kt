@@ -42,9 +42,8 @@ import com.missingtable.scorer.domain.MatchPreviewModel
 import com.missingtable.scorer.domain.MatchPreviewModel.Outcome
 import com.missingtable.scorer.domain.MatchPreviewModel.Tab as PreviewTab
 import com.missingtable.scorer.domain.Scouting
+import com.missingtable.scorer.ui.theme.mt
 import retrofit2.HttpException
-
-private val WinGreen = Color(0xFF16A34A)
 
 /**
  * The fan's view of a fixture (SB-1456), ported from MatchPreview.vue:
@@ -300,7 +299,7 @@ private fun QopRank(rank: Int, change: Int?) {
                 move.label,
                 modifier = Modifier.padding(start = 4.dp),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (move.up) WinGreen else MaterialTheme.colorScheme.error,
+                color = if (move.up) MaterialTheme.mt.success else MaterialTheme.colorScheme.error,
             )
         }
     }
@@ -534,12 +533,7 @@ private fun ResultRow(
 
 @Composable
 private fun OutcomeChip(outcome: Outcome) {
-    val (bg, fg) = when (outcome) {
-        Outcome.WIN -> WinGreen to Color.White
-        Outcome.LOSS -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.onError
-        Outcome.DRAW, Outcome.UNKNOWN ->
-            MaterialTheme.colorScheme.outline to MaterialTheme.colorScheme.onSurface
-    }
+    val (bg, fg) = MaterialTheme.mt.result(outcome.label)
     Box(
         Modifier.width(22.dp).background(bg, RoundedCornerShape(3.dp)).padding(vertical = 2.dp),
         contentAlignment = Alignment.Center,

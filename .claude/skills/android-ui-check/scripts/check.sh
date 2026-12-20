@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Emulator checks against the mock API. See ../SKILL.md.
-#   check.sh start | red-card | half-time | offline | stop
+#   check.sh start | red-card | half-time | offline | looks | stop
 # `start` records what it started in $MT_UI_OUT; `stop` ends only that.
 set -euo pipefail
 
@@ -107,6 +107,29 @@ cmd_offline() {
   ui net=on "gone=.*pending.*" writes=substitution,position,position shot=offline-synced log
 }
 
+# The main screens, light then dark, for a change to colours or components.
+cmd_looks() {
+  trap 'ui theme=light' EXIT
+  local t
+  for t in light dark; do
+    "$ADB" shell pm clear "$PKG" >/dev/null
+    ui "theme=$t" launch wait=Username "shot=$t-login"
+    fresh "stage=scheduled&cup=1"
+    ui "tap=Mock Home vs Mock Away" wait=Scouting "shot=$t-scouting" "tap=Recent Form" "wait=QoP #4" "shot=$t-preview" \
+      back tap=Table "wait=Harbour FC" "shot=$t-table" right "shot=$t-table-form"
+    ui "reset=stage=scheduled" launch "tap=Mock Home vs Mock Away" "tap=Lineup & start scoring" \
+      "wait=ASSIGN" "shot=$t-lineup"
+    # Full-time brings up the checks card.
+    ui "reset=stage=second" launch "tap=Mock Home vs Mock Away" "tap=Score live" "tap=END MATCH" \
+      "tap=End match" \
+      "wait=.*no minutes.*" "shot=$t-checks"
+    ui "reset=stage=second&red=101" launch "tap=Mock Home vs Mock Away" "tap=Score live" "wait=END MATCH" "shot=$t-live" \
+      tap=SWITCH "tap=5" "wait=#5 .*now tap.*" "shot=$t-subs"
+    ui "reset=stage=pens" launch "tap=Mock Home vs Mock Away" "wait=Score live" "shot=$t-head-to-head" \
+      "tap=Score live" "wait=.*Scored" "shot=$t-shootout"
+  done
+}
+
 cmd_stop() {
   local pid serial
   if [ -f "$MT_UI_OUT/mock.pid" ]; then
@@ -124,7 +147,7 @@ cmd_stop() {
 cmd="${1:-}"
 case "$cmd" in
   start | stop) ;;
-  red-card | half-time | offline)
+  red-card | half-time | offline | looks)
     ANDROID_SERIAL="$(running_emulator)"
     [ -n "$ANDROID_SERIAL" ] && mock_up || { echo "run check.sh start first" >&2; exit 1; }
     export ANDROID_SERIAL

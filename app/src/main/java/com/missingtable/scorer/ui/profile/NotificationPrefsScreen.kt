@@ -184,7 +184,7 @@ fun NotificationPrefsScreen(container: AppContainer, onBack: () -> Unit) {
                     Text(pref.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Switch(checked = checked, onCheckedChange = null)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                HorizontalDivider()
             }
             Spacer(Modifier.height(24.dp))
             OutlinedButton(

@@ -250,7 +250,7 @@ private fun ColumnScope.LeaderboardBody(
                             textAlign = TextAlign.Center,
                         )
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    HorizontalDivider()
                 }
             }
         }

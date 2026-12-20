@@ -104,14 +104,13 @@ import com.missingtable.scorer.ui.live.SubPanel
 import com.missingtable.scorer.ui.live.SubTeam
 import com.missingtable.scorer.ui.live.pitchChanges
 import com.missingtable.scorer.ui.live.sentOffPlayers
+import com.missingtable.scorer.ui.theme.MarkerAmber
+import com.missingtable.scorer.ui.theme.mt
 import java.util.UUID
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private val FitGreen = Color(0xFF4CAF50)
-private val WarnAmber = Color(0xFFFBBF24)
 
 // A jersey field that opens cold costs a tap to focus and another to raise the
 // keyboard — eleven times over a lineup, at kickoff. Focus it on open instead.
@@ -769,7 +768,7 @@ fun LineupScreen(
                     Text(
                         "$open starting ${if (open == 1) "slot is" else "slots are"} empty — fill them in Starting XI.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = WarnAmber,
+                        color = MaterialTheme.mt.warning,
                     )
                     Spacer(Modifier.height(4.dp))
                 }
@@ -865,11 +864,12 @@ fun LineupScreen(
                             color = when {
                                 selected -> MaterialTheme.colorScheme.tertiary
                                 playerId != null -> MaterialTheme.colorScheme.primary
-                                else -> Color(0x66FFFFFF)
+                                // Grass shows through a slot nobody is in yet.
+                                else -> Color.White.copy(alpha = 0.4f)
                             },
                             border = androidx.compose.foundation.BorderStroke(
                                 if (selected || outOfPos) 3.dp else 1.dp,
-                                if (outOfPos && !selected) WarnAmber else Color.White,
+                                if (outOfPos && !selected) MarkerAmber else Color.White,
                             ),
                             modifier = Modifier.size(markerSize),
                         ) {
@@ -999,7 +999,7 @@ fun LineupScreen(
                                                 "#${p.jerseyNumber ?: "?"}",
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (fits) {
-                                                    FitGreen
+                                                    MaterialTheme.mt.success
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurface
                                                 },
@@ -1018,7 +1018,7 @@ fun LineupScreen(
                                                     pos,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (fits) {
-                                                        FitGreen
+                                                        MaterialTheme.mt.success
                                                     } else {
                                                         MaterialTheme.colorScheme.onSurfaceVariant
                                                     },
@@ -1138,7 +1138,7 @@ fun LineupScreen(
                                 MaterialTheme.colorScheme.primaryContainer
                             },
                             border = if (fits && !assigned) {
-                                androidx.compose.foundation.BorderStroke(2.dp, FitGreen)
+                                androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.mt.success)
                             } else {
                                 null
                             },
@@ -1176,7 +1176,7 @@ fun LineupScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        color = if (fits && !assigned) FitGreen else onColor,
+                                        color = if (fits && !assigned) MaterialTheme.mt.success else onColor,
                                     )
                                 }
                             }
