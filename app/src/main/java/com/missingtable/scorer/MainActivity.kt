@@ -225,6 +225,13 @@ private fun AppNav(
                         onOpenMatchId = { id -> navController.navigate("match/$id") },
                         onOpenTeam = { link -> navController.navigate(teamRoute(link)) },
                         onOpenNotificationPrefs = { navController.navigate("notification-prefs") },
+                        onOpenPowerRatingTeam = { link ->
+                            navController.navigate(
+                                "power-rating/${link.teamId}?name=${android.net.Uri.encode(link.name)}" +
+                                    "&age=${android.net.Uri.encode(link.ageGroup)}"
+                            )
+                        },
+                        onOpenPowerRatingHow = { navController.navigate("power-rating-how") },
                         onUpdateChecked = { forceUpdate.value = it },
                         onLogout = {
                             scope.launch {
@@ -253,6 +260,20 @@ private fun AppNav(
                         ageGroupId = entry.arguments?.getString("ageGroupId")?.toIntOrNull()?.takeIf { it > 0 },
                         ageGroupName = entry.arguments?.getString("ageGroupName")?.takeIf { it.isNotBlank() },
                     )
+                }
+                composable("power-rating/{teamId}?name={name}&age={age}") { entry ->
+                    val args = entry.arguments
+                    val teamId = args?.getString("teamId")?.toIntOrNull() ?: return@composable
+                    val age = args.getString("age")?.takeIf { it.isNotBlank() } ?: return@composable
+                    com.missingtable.scorer.ui.ranking.PowerRatingTeamScreen(
+                        container = container,
+                        link = com.missingtable.scorer.ui.ranking.PowerRatingLink(teamId, args.getString("name").orEmpty(), age),
+                        onBack = { navController.popBackStack() },
+                        onOpenTeam = { link -> navController.navigate(teamRoute(link)) },
+                    )
+                }
+                composable("power-rating-how") {
+                    com.missingtable.scorer.ui.ranking.PowerRatingHowItWorksScreen(onBack = { navController.popBackStack() })
                 }
                 composable("notification-prefs") {
                     NotificationPrefsScreen(container = container, onBack = { navController.popBackStack() })
@@ -414,6 +435,8 @@ private fun HomeShell(
     onOpenMatchId: (Int) -> Unit,
     onOpenTeam: (TeamLink) -> Unit,
     onOpenNotificationPrefs: () -> Unit,
+    onOpenPowerRatingTeam: (com.missingtable.scorer.ui.ranking.PowerRatingLink) -> Unit,
+    onOpenPowerRatingHow: () -> Unit,
     onUpdateChecked: (forceUpdate: Boolean) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -542,6 +565,8 @@ private fun HomeShell(
                 HomeTab.Ranking -> com.missingtable.scorer.ui.ranking.RankingScreen(
                     container,
                     onOpenTeam = onOpenTeam,
+                    onOpenPowerRatingTeam = onOpenPowerRatingTeam,
+                    onOpenPowerRatingHow = onOpenPowerRatingHow,
                     preset = rankingPreset,
                     onPresetUsed = { rankingPreset = null },
                 )
