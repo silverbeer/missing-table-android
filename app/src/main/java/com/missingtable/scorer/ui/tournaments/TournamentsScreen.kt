@@ -43,6 +43,7 @@ import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.Rankings
 import com.missingtable.scorer.domain.Seasons
 import com.missingtable.scorer.domain.TournamentStandings
+import com.missingtable.scorer.ui.common.EmptyState
 import com.missingtable.scorer.ui.common.MtCard
 
 /**
@@ -124,9 +125,9 @@ private fun TournamentList(container: AppContainer, onOpen: (TournamentSummary) 
             )
         }
         when {
-            error != null -> Center(error!!)
+            error != null -> EmptyState(error!!)
             tournaments == null -> Loading()
-            tournaments!!.isEmpty() -> Center("No tournaments this season")
+            tournaments!!.isEmpty() -> EmptyState("No tournaments this season")
             else -> TournamentCards(tournaments!!, onOpen)
         }
     }
@@ -221,7 +222,7 @@ private fun TournamentDetailView(
         AnnouncementLine(announcement, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
 
         when {
-            error != null -> Center(error!!)
+            error != null -> EmptyState(error!!)
             detail == null -> Loading()
             else -> {
                 val matches = detail!!.matches
@@ -351,13 +352,6 @@ private fun MatchLine(m: TournamentMatch, onClick: () -> Unit) {
             }
             Text(score, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }
-    }
-}
-
-@Composable
-private fun Center(text: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

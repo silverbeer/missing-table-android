@@ -16,16 +16,30 @@ import androidx.compose.ui.unit.dp
 /**
  * Why there is nothing to show, in words. "No matches yet" and "couldn't load"
  * are different answers, and neither is a zero: never pass a count that was not
- * measured. A failed load passes [onRetry].
+ * measured. [detail] says why, and a failed load passes [onRetry].
  */
 @Composable
-fun EmptyState(message: String, modifier: Modifier = Modifier.fillMaxSize(), onRetry: (() -> Unit)? = null) {
+fun EmptyState(
+    message: String,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    detail: String? = null,
+    onRetry: (() -> Unit)? = null,
+) {
     Column(
         modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (detail != null) {
+            Text(
+                detail,
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
         if (onRetry != null) TextButton(onClick = onRetry) { Text("Try again") }
     }
 }

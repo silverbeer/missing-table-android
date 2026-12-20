@@ -50,6 +50,7 @@ import com.missingtable.scorer.data.api.InstagramFinalResult
 import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.domain.InstagramFinal
 import com.missingtable.scorer.domain.ShareCards
+import com.missingtable.scorer.ui.common.PrimaryButton
 import java.io.IOException
 import java.io.InterruptedIOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -250,7 +251,7 @@ internal fun InstagramFinalSheet(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Button(onClick = poster::close) { Text("Done") }
+                        PrimaryButton("Done", onClick = poster::close)
                     }
                 }
                 draft != null -> {

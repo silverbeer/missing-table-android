@@ -9,16 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +37,8 @@ import com.missingtable.scorer.data.api.InstagramBracketRequest
 import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.domain.Bracket
 import com.missingtable.scorer.domain.ShareCards
+import com.missingtable.scorer.ui.common.PrimaryButton
+import com.missingtable.scorer.ui.common.SecondaryButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
@@ -117,30 +116,33 @@ internal fun BracketShareSheet(
             }
             val card = png
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                SecondaryButton(
+                    "Copy",
                     onClick = {
-                        card ?: return@OutlinedButton
+                        card ?: return@SecondaryButton
                         ShareImage.copy(context, card, fileName)
                         Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                     },
                     enabled = card != null,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) { Text("Copy") }
-                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                )
+                SecondaryButton(
+                    "Save",
                     onClick = {
-                        card ?: return@OutlinedButton
+                        card ?: return@SecondaryButton
                         val ok = ShareImage.save(context, card, fileName)
                         Toast.makeText(context, if (ok) "Saved to Photos" else "Couldn't save", Toast.LENGTH_SHORT).show()
                     },
                     enabled = card != null,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) { Text("Save") }
+                    modifier = Modifier.weight(1f),
+                )
             }
-            Button(
+            PrimaryButton(
+                "Share",
                 onClick = { card?.let { ShareImage.share(context, it, fileName, "Share bracket") } },
                 enabled = card != null,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) { Text("Share") }
+                modifier = Modifier.fillMaxWidth(),
+            )
             StoryPostControls(poster, "Post this bracket to the MissingTable Instagram Story?")
         }
     }

@@ -1,11 +1,10 @@
 package com.missingtable.scorer.ui.leaderboard
 
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -20,9 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -37,6 +37,7 @@ import com.missingtable.scorer.data.api.AgeGroupDto
 import com.missingtable.scorer.data.api.LeaderboardEntry
 import com.missingtable.scorer.data.api.MatchTypeDto
 import com.missingtable.scorer.domain.LeaderFilters
+import com.missingtable.scorer.ui.common.EmptyState
 import kotlinx.coroutines.launch
 
 /**
@@ -176,24 +177,19 @@ private fun ColumnScope.LeaderboardBody(
     ageGroup: AgeGroupDto?,
 ) {
     when {
-        error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(error, color = MaterialTheme.colorScheme.error)
-        }
+        error != null -> EmptyState(error)
         entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-        entries.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            // Name the filters rather than blaming the season: with a filter
-            // on, "no goals yet this season" is simply false.
-            Text(
-                listOfNotNull(
-                    "No goals yet",
-                    type?.name?.let { "in $it" },
-                    ageGroup?.name?.let { "for $it" },
-                ).joinToString(" "),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        // Name the filters rather than blaming the season: with a filter
+        // on, "no goals yet this season" is simply false.
+        entries.isEmpty() -> EmptyState(
+            listOfNotNull(
+                "No goals yet",
+                type?.name?.let { "in $it" },
+                ageGroup?.name?.let { "for $it" },
+            ).joinToString(" "),
+        )
         else -> Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 HeaderCell("#", 32.dp)

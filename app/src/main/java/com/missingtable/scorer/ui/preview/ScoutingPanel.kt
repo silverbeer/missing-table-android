@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,21 +24,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import com.missingtable.scorer.data.api.KeyWin
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.data.api.ConferenceLine
 import com.missingtable.scorer.data.api.FormEntry
+import com.missingtable.scorer.data.api.KeyWin
 import com.missingtable.scorer.data.api.Matchup
 import com.missingtable.scorer.data.api.MatchupSide
 import com.missingtable.scorer.data.api.TeamDossier
 import com.missingtable.scorer.domain.Scouting
+import com.missingtable.scorer.ui.common.EmptyState
 import com.missingtable.scorer.ui.common.TeamCrest
 import com.missingtable.scorer.ui.theme.mt
 
@@ -66,18 +66,10 @@ internal fun ScoutingPanel(
             Spacer(Modifier.height(8.dp))
             Muted("Loading scouting report…")
         }
-        error != null || matchup == null -> Column(
-            Modifier.fillMaxWidth().padding(vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Muted(error ?: "The scouting report is unavailable.")
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onRetry) { Text("Retry") }
-        }
-        Scouting.isEmpty(matchup) -> Box(
-            Modifier.fillMaxWidth().padding(vertical = 32.dp),
-            contentAlignment = Alignment.Center,
-        ) { Muted("No results tracked for either team this season.") }
+        error != null || matchup == null ->
+            EmptyState(error ?: "The scouting report is unavailable.", Modifier.fillMaxWidth(), onRetry = onRetry)
+        Scouting.isEmpty(matchup) ->
+            EmptyState("No results tracked for either team this season.", Modifier.fillMaxWidth())
         else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             DossierCard(matchup.home, homeTeamName)
             DossierCard(matchup.away, awayTeamName)

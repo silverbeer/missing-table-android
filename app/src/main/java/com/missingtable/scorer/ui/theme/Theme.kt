@@ -60,9 +60,8 @@ internal val DarkColors = darkColorScheme(
     // Red as text. Behind white text use MtColors.dangerSolid.
     error = MtDark.danger,
     onError = MtDark.surface,
-    // The shared palette has no pale or deep red for a panel.
-    errorContainer = Color(0xFF4C1113),
-    onErrorContainer = Color(0xFFFECACA),
+    errorContainer = MtDark.dangerPanel,
+    onErrorContainer = MtDark.onDangerPanel,
 )
 
 internal val LightColors = lightColorScheme(
@@ -98,8 +97,8 @@ internal val LightColors = lightColorScheme(
     outlineVariant = MtLight.line,
     error = MtLight.danger,
     onError = Color.White,
-    errorContainer = Color(0xFFFEE2E2),
-    onErrorContainer = Color(0xFF7F1D1D),
+    errorContainer = MtLight.dangerPanel,
+    onErrorContainer = MtLight.onDangerPanel,
 )
 
 /** MT's colours that have no Material role. Read them with [mt]. */

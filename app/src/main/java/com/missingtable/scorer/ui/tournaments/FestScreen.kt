@@ -65,27 +65,28 @@ import com.missingtable.scorer.AppContainer
 import com.missingtable.scorer.data.api.AgeGroupDto
 import com.missingtable.scorer.data.api.FilterAgeGroup
 import com.missingtable.scorer.data.api.FilterDay
+import com.missingtable.scorer.data.api.TournamentBracket
 import com.missingtable.scorer.data.api.TournamentFilters
 import com.missingtable.scorer.data.api.TournamentMatch
-import com.missingtable.scorer.data.api.TournamentBracket
 import com.missingtable.scorer.data.api.TournamentMotd
 import com.missingtable.scorer.data.api.TournamentTeam
-import com.missingtable.scorer.domain.InstagramDay
 import com.missingtable.scorer.domain.ClubDay
 import com.missingtable.scorer.domain.FestFilters
 import com.missingtable.scorer.domain.FestMotd
 import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.FestTeams
+import com.missingtable.scorer.domain.InstagramDay
 import com.missingtable.scorer.domain.Rankings
+import com.missingtable.scorer.ui.common.EmptyState
 import com.missingtable.scorer.ui.common.MtCard
 import com.missingtable.scorer.ui.common.TeamCrest
 import com.missingtable.scorer.ui.theme.mt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 /**
  * A large tournament — MLS NEXT Fest, ~2,400 matches (SB-1884).
@@ -489,10 +490,10 @@ fun FestView(
         }
 
         when {
-            error != null -> Center(error!!)
+            error != null -> EmptyState(error!!)
             // A new age group's rows are not the old one's: spin, don't show stale.
             (picked == null && filtersAge != ageGroupId) || (matches.isEmpty() && loading) -> Loading()
-            matches.isEmpty() && picked != null -> Center(
+            matches.isEmpty() && picked != null -> EmptyState(
                 "No ${FestTeams.ageOptions(picked).firstOrNull { it.id == teamAge }?.name?.let { "$it " } ?: ""}matches for ${picked.name} yet.",
             )
             matches.isEmpty() -> EmptyDay(
@@ -876,13 +877,6 @@ private fun SideBadge(side: String, modifier: Modifier = Modifier) {
             .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(4.dp))
             .padding(horizontal = 4.dp, vertical = 1.dp),
     )
-}
-
-@Composable
-private fun Center(text: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-    }
 }
 
 @Composable

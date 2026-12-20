@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -42,6 +41,7 @@ import com.missingtable.scorer.domain.MatchPreviewModel
 import com.missingtable.scorer.domain.MatchPreviewModel.Outcome
 import com.missingtable.scorer.domain.MatchPreviewModel.Tab as PreviewTab
 import com.missingtable.scorer.domain.Scouting
+import com.missingtable.scorer.ui.common.EmptyState
 import com.missingtable.scorer.ui.theme.mt
 import retrofit2.HttpException
 
@@ -179,14 +179,7 @@ fun MatchPreviewSection(
     }
     Column(modifier.fillMaxWidth()) {
         when {
-            message != null -> Column(
-                Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(message, color = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { attempt++ }) { Text("Retry") }
-            }
+            message != null -> EmptyState(message, Modifier.fillMaxWidth(), onRetry = { attempt++ })
             data == null -> Box(
                 Modifier.fillMaxWidth().padding(vertical = 24.dp),
                 contentAlignment = Alignment.Center,
@@ -231,7 +224,7 @@ private fun FormPanel(
     awayTeamName: String,
 ) {
     if (data.homeTeamRecent.isEmpty() && data.awayTeamRecent.isEmpty()) {
-        EmptyPanel("No recent form data available.")
+        EmptyState("No recent form data available.", Modifier.fillMaxWidth())
         return
     }
     // Stacked, not the web's two columns: each row carries six pieces of
@@ -335,7 +328,7 @@ private fun CommonPanel(
     awayTeamName: String,
 ) {
     if (data.commonOpponents.isEmpty()) {
-        EmptyPanel("No common opponents found this season.")
+        EmptyState("No common opponents found this season.", Modifier.fillMaxWidth())
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -389,7 +382,7 @@ private fun HeadToHeadPanel(
     awayTeamName: String,
 ) {
     if (data.headToHead.isEmpty()) {
-        EmptyPanel("No previous meetings found.")
+        EmptyState("No previous meetings found.", Modifier.fillMaxWidth())
         return
     }
     val tally = MatchPreviewModel.headToHeadTally(data.headToHead, homeTeamId)
@@ -573,11 +566,4 @@ private fun RowCard(muted: Boolean = false, content: @Composable () -> Unit) {
             .border(1.dp, MaterialTheme.colorScheme.outline, shape)
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) { content() }
-}
-
-@Composable
-private fun EmptyPanel(text: String) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
 }

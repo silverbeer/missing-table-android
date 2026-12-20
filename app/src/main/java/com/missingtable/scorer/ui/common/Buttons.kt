@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -18,7 +19,10 @@ import androidx.compose.ui.unit.dp
 private val ActionHeight = 52.dp
 private val MinTouch = 48.dp
 
-/** The main action on a screen or sheet. [colors] only where the colour means something. */
+/**
+ * The main action on a screen or sheet. [colors] only where the colour means
+ * something, [maxLines] only where a long name must not be cut short.
+ */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -26,8 +30,9 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     colors: ButtonColors = ButtonDefaults.buttonColors(),
+    maxLines: Int = 1,
 ) {
-    Button(onClick, modifier.heightIn(min = ActionHeight), enabled = enabled, colors = colors) { Label(text) }
+    Button(onClick, modifier.heightIn(min = ActionHeight), enabled = enabled, colors = colors) { Label(text, maxLines) }
 }
 
 /** Anything beside or below the main action. */
@@ -50,7 +55,8 @@ fun DestructiveButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 }
 
 @Composable
-private fun Label(text: String) = Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun Label(text: String, maxLines: Int = 1) =
+    Text(text, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
 
 @LightDarkPreviews
 @Composable

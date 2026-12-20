@@ -54,6 +54,7 @@ import com.missingtable.scorer.data.api.LeaderRow
 import com.missingtable.scorer.data.api.LeaderboardsResult
 import com.missingtable.scorer.data.api.StatBoard
 import com.missingtable.scorer.domain.Rankings
+import com.missingtable.scorer.ui.common.EmptyState
 import com.missingtable.scorer.ui.common.TeamCrest
 import com.missingtable.scorer.ui.leaderboard.LeaderboardScreen
 import com.missingtable.scorer.ui.team.TeamLink
@@ -146,18 +147,11 @@ private fun LeaderboardsPanel(
         when {
             loading && r == null -> item { Centered { CircularProgressIndicator() } }
             error != null -> item {
-                Centered {
-                    Text(error!!, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = { attempt++ }) { Text("Retry") }
-                }
+                EmptyState(error.orEmpty(), Modifier.fillMaxWidth(), onRetry = { attempt++ })
             }
             r == null -> Unit
             Rankings.isEmpty(r) -> item {
-                Centered {
-                    Text("No results yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    r.reason?.let { Muted(it, center = true) }
-                }
+                EmptyState("No results yet", Modifier.fillMaxWidth(), detail = r.reason)
             }
             else -> {
                 item { Coverage(r, age) }
@@ -166,7 +160,7 @@ private fun LeaderboardsPanel(
                     // A new age's boards replace these; say so rather than freeze.
                     if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     if (board.rows.isEmpty()) {
-                        item { Centered { Muted("No team qualifies yet", center = true) } }
+                        item { EmptyState("No team qualifies yet", Modifier.fillMaxWidth()) }
                     } else {
                         itemsIndexed(board.rows, key = { _, row -> "b-${board.key}-${row.team.id}" }) { i, row ->
                             BoardRow(board, i, row) { onOpenTeam(teamLink(row, r)) }
