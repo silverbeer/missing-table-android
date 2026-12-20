@@ -77,6 +77,7 @@ import com.missingtable.scorer.data.api.LineupSaveRequest
 import com.missingtable.scorer.data.api.RosterPlayer
 import com.missingtable.scorer.domain.Formations
 import com.missingtable.scorer.domain.JerseyList
+import com.missingtable.scorer.ui.common.DestructiveButton
 import com.missingtable.scorer.ui.common.StartMatchDialog
 import com.missingtable.scorer.ui.live.InstagramStoriesSwitch
 import com.missingtable.scorer.data.api.InstagramStoriesRequest
@@ -1331,12 +1332,12 @@ fun LineupScreen(
                 TextButton(onClick = { discardStaged = null }) { Text("Stay") }
             },
             dismissButton = {
-                TextButton(onClick = {
+                DestructiveButton("Discard", onClick = {
                     discardStaged = null
                     stagedByTeam = emptyMap()
                     nowStamps = emptyMap()
                     go()
-                }) { Text("Discard") }
+                })
             },
         )
     }
@@ -1359,7 +1360,7 @@ fun LineupScreen(
                 TextButton(onClick = { leaveAnyway = null }) { Text("Stay") }
             },
             dismissButton = {
-                TextButton(onClick = { leaveAnyway = null; go() }) { Text("Leave anyway") }
+                DestructiveButton("Leave anyway", onClick = { leaveAnyway = null; go() })
             },
         )
     }

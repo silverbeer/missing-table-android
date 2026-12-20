@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,6 +77,7 @@ import com.missingtable.scorer.domain.FestMotd
 import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.FestTeams
 import com.missingtable.scorer.domain.Rankings
+import com.missingtable.scorer.ui.common.MtCard
 import com.missingtable.scorer.ui.common.TeamCrest
 import com.missingtable.scorer.ui.theme.mt
 import kotlinx.coroutines.delay
@@ -759,7 +759,7 @@ internal fun FestMatchCard(
     val tap = if (onClick != null) {
         Modifier.clickable(onClickLabel = "Open match preview", onClick = onClick)
     } else Modifier
-    Card(Modifier.fillMaxWidth().then(tap)) {
+    MtCard(Modifier.fillMaxWidth().then(tap)) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             if (isMotd) {
                 Text(

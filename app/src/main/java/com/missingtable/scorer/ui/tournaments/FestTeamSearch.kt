@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.data.api.TournamentTeam
 import com.missingtable.scorer.domain.FestTeams
+import com.missingtable.scorer.ui.common.MtCard
 import com.missingtable.scorer.ui.common.TeamCrest
 import kotlinx.coroutines.delay
 
@@ -86,7 +86,7 @@ fun FestTeamSearch(
             failed -> Hint("Couldn't search teams")
             list == null -> if (text.isNotBlank()) Hint("Type at least ${FestTeams.MIN_QUERY} letters")
             list.isEmpty() -> Hint("No teams match \"${text.trim()}\"")
-            else -> Card(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            else -> MtCard(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     items(list, key = { it.teamId }) { t ->
                         Row(

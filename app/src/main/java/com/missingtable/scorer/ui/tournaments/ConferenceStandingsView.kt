@@ -24,7 +24,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +44,7 @@ import com.missingtable.scorer.data.api.ConferenceStandings
 import com.missingtable.scorer.data.api.FilterAgeGroup
 import com.missingtable.scorer.data.api.MtApi
 import com.missingtable.scorer.domain.ConferenceTable
+import com.missingtable.scorer.ui.common.EmptyState
 
 /**
  * Conference vs conference (SB-1981), the phone's
@@ -111,24 +111,11 @@ internal fun ConferenceStandingsView(
         val d = data
         when {
             loading && d == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            error -> Column(
-                Modifier.fillMaxSize().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text("Could not load conference table.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { retry++ }) { Text("Try again") }
-            }
+            error -> EmptyState("Could not load conference table.", onRetry = { retry++ })
             d == null -> Unit
             d.conferences.isEmpty() -> {
                 val age = ageGroups.firstOrNull { it.id == ageGroupId }?.let { "at ${it.name}" } ?: "in any age group"
-                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        "No ${d.label} conferences play $age at this tournament.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                EmptyState("No ${d.label} conferences play $age at this tournament.")
             }
             else -> StandingsTable(d, league) {
                 // The table as shown, to the Story, one conference lit

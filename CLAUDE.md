@@ -33,6 +33,9 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 - Screens use `MaterialTheme.colorScheme`, or `MaterialTheme.mt` for what
   Material has no role for: win, loss, pitch, a red fill. No `Color(0x...)`.
 - `error` and `mt.success` are for text. White goes on `mt.dangerSolid`.
+- Look in `ui/common` before styling a control: `PrimaryButton`,
+  `SecondaryButton`, `DestructiveButton`, `MtCard`, `EmptyState`. A new one
+  needs `@LightDarkPreviews` and a 48dp touch target.
 - `ThemeContrastTest` fails if text drops below 4.5:1.
 
 ## Mirrored with the web

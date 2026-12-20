@@ -38,6 +38,7 @@ import com.missingtable.scorer.AppContainer
 import com.missingtable.scorer.BuildConfig
 import com.missingtable.scorer.data.api.PlayerStatsResponse
 import com.missingtable.scorer.data.auth.Session
+import com.missingtable.scorer.ui.common.MtCard
 import com.missingtable.scorer.ui.common.openNotificationSettings
 import com.missingtable.scorer.ui.common.rememberNotificationsEnabled
 import com.missingtable.scorer.data.push.FollowKey
@@ -106,7 +107,7 @@ fun ProfileScreen(
         ) {
             val s = stats
             if (s?.linked == true) {
-                Card(Modifier.fillMaxWidth()) {
+                MtCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
                             buildString {

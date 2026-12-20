@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.data.api.LiveMatchState
 import com.missingtable.scorer.data.api.RosterPlayer
 import com.missingtable.scorer.domain.Shootout
+import com.missingtable.scorer.ui.common.MtCard
+import com.missingtable.scorer.ui.common.PrimaryButton
+import com.missingtable.scorer.ui.common.SecondaryButton
 import com.missingtable.scorer.ui.theme.mt
 
 /**
@@ -52,7 +52,7 @@ import com.missingtable.scorer.ui.theme.mt
 fun ShootoutTally(state: LiveMatchState, modifier: Modifier = Modifier) {
     val rows = Shootout.rows(state.shootoutKicks, state.homeTeamId, state.awayTeamId)
     val bestOf = state.shootoutBestOf ?: Shootout.DEFAULT_BEST_OF
-    Card(modifier.fillMaxWidth()) {
+    MtCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -138,12 +138,7 @@ fun ShootoutControls(
             SideControls(teamId, name, rosters[teamId].orEmpty(), onKick)
         }
         if (state.shootoutKicks.isNotEmpty()) {
-            OutlinedButton(
-                onClick = onUndo,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-            ) { Text("Undo last kick") }
+            SecondaryButton("Undo last kick", onUndo, Modifier.fillMaxWidth())
         }
     }
 }
@@ -157,7 +152,7 @@ private fun SideControls(
 ) {
     var kicker by remember(teamId) { mutableStateOf<RosterPlayer?>(null) }
     var picking by remember(teamId) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
+    MtCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -182,26 +177,24 @@ private fun SideControls(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                PrimaryButton(
+                    "✓ Scored",
                     onClick = {
                         onKick(teamId, true, kicker?.id)
                         kicker = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.mt.win, contentColor = MaterialTheme.mt.onWin),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp),
-                ) { Text("✓ Scored", fontWeight = FontWeight.Bold) }
-                Button(
+                    modifier = Modifier.weight(1f),
+                )
+                PrimaryButton(
+                    "✕ Missed",
                     onClick = {
                         onKick(teamId, false, kicker?.id)
                         kicker = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.mt.loss, contentColor = MaterialTheme.mt.onLoss),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp),
-                ) { Text("✕ Missed", fontWeight = FontWeight.Bold) }
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

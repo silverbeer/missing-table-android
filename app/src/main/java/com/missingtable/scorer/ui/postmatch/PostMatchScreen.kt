@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -66,6 +65,9 @@ import com.missingtable.scorer.data.api.PostMatchGoalRequest
 import com.missingtable.scorer.data.api.PostMatchSubRequest
 import com.missingtable.scorer.data.api.RosterPlayer
 import com.missingtable.scorer.domain.MinutesPlayed
+import com.missingtable.scorer.ui.common.MtCard
+import com.missingtable.scorer.ui.common.PrimaryButton
+import com.missingtable.scorer.ui.common.SecondaryButton
 import kotlinx.coroutines.launch
 
 private sealed interface Sheet {
@@ -206,16 +208,16 @@ fun PostMatchScreen(
             )
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { sheet = Sheet.AddGoal() }, modifier = Modifier.weight(1f)) { Text("+ GOAL") }
-                OutlinedButton(onClick = { sheet = Sheet.AddSub() }, modifier = Modifier.weight(1f)) { Text("+ SUB") }
-                OutlinedButton(onClick = { sheet = Sheet.AddCard() }, modifier = Modifier.weight(1f)) { Text("+ CARD") }
+                SecondaryButton("+ GOAL", { sheet = Sheet.AddGoal() }, Modifier.weight(1f))
+                SecondaryButton("+ SUB", { sheet = Sheet.AddSub() }, Modifier.weight(1f))
+                SecondaryButton("+ CARD", { sheet = Sheet.AddCard() }, Modifier.weight(1f))
             }
 
             Spacer(Modifier.height(10.dp))
             Text("Timeline", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(events, key = { it.id }) { e ->
-                    Card {
+                    MtCard {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -340,14 +342,16 @@ fun PostMatchScreen(
                         Text("Card type", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
+                            PrimaryButton(
+                                "YELLOW",
                                 onClick = { sheet = current.copy(step = 2, cardType = "yellow_card") },
-                                modifier = Modifier.weight(1f).height(56.dp),
-                            ) { Text("YELLOW") }
-                            Button(
+                                modifier = Modifier.weight(1f),
+                            )
+                            PrimaryButton(
+                                "RED",
                                 onClick = { sheet = current.copy(step = 2, cardType = "red_card") },
-                                modifier = Modifier.weight(1f).height(56.dp),
-                            ) { Text("RED") }
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                         Spacer(Modifier.height(24.dp))
                     }
@@ -417,15 +421,9 @@ private fun TeamPick(s: LiveMatchState, onPick: (Int) -> Unit) {
     Column(Modifier.padding(16.dp)) {
         Text("Which team?", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = { s.homeTeamId?.let(onPick) },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-        ) { Text(s.homeTeamName, maxLines = 1) }
+        PrimaryButton(s.homeTeamName, { s.homeTeamId?.let(onPick) }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = { s.awayTeamId?.let(onPick) },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-        ) { Text(s.awayTeamName, maxLines = 1) }
+        PrimaryButton(s.awayTeamName, { s.awayTeamId?.let(onPick) }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -442,7 +440,7 @@ private fun PlayerGrid(
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
         if (extraOption != null && onExtra != null) {
-            Button(onClick = onExtra, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(extraOption) }
+            PrimaryButton(extraOption, onExtra, Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
         }
         LazyVerticalGrid(
@@ -481,9 +479,7 @@ private fun MinutePick(maxMinute: Int, initial: Int = 1, onConfirm: (Int) -> Uni
         Spacer(Modifier.height(12.dp))
         MinuteStepper(minute, maxMinute) { minute = it }
         Spacer(Modifier.height(16.dp))
-        Button(onClick = { onConfirm(minute) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Text("SAVE")
-        }
+        PrimaryButton("SAVE", { onConfirm(minute) }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -525,17 +521,11 @@ private fun EditGoalSheet(
             MinuteStepper(minute, maxMinute) { minute = it }
         }
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onPickScorer, modifier = Modifier.fillMaxWidth()) {
-            Text(newScorer?.let { "Scorer: ${it.label}" } ?: "Change scorer")
-        }
+        SecondaryButton(newScorer?.let { "Scorer: ${it.label}" } ?: "Change scorer", onPickScorer, Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = onPickAssist, modifier = Modifier.fillMaxWidth()) {
-            Text(newAssist?.let { "Assist: ${it.label}" } ?: "Change assist")
-        }
+        SecondaryButton(newAssist?.let { "Assist: ${it.label}" } ?: "Change assist", onPickAssist, Modifier.fillMaxWidth())
         Spacer(Modifier.height(16.dp))
-        Button(onClick = { onSave(minute) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Text("SAVE CHANGES")
-        }
+        PrimaryButton("SAVE CHANGES", { onSave(minute) }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(24.dp))
     }
 }

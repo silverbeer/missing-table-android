@@ -82,10 +82,10 @@ fun SyncStatusBanner(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                DestructiveButton("Discard", onClick = {
                     confirmDiscard = null
                     scope.launch { container.liveRepo.discardFailed(target.id) }
-                }) { Text("Discard") }
+                })
             },
             dismissButton = { TextButton(onClick = { confirmDiscard = null }) { Text("Keep") } },
         )

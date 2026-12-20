@@ -19,7 +19,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.missingtable.scorer.data.api.FilterDay
@@ -40,6 +38,7 @@ import com.missingtable.scorer.data.api.TournamentMatch
 import com.missingtable.scorer.domain.ClubDay
 import com.missingtable.scorer.domain.FestSchedule
 import com.missingtable.scorer.domain.InstagramDay
+import com.missingtable.scorer.ui.common.EmptyState
 import com.missingtable.scorer.ui.common.TeamCrest
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -126,22 +125,9 @@ internal fun ClubDayView(
 
         val ms = matches
         when {
-            error -> Column(
-                Modifier.fillMaxSize().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text("Couldn't load ${club.name}'s matches.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { retry++ }) { Text("Try again") }
-            }
+            error -> EmptyState("Couldn't load ${club.name}'s matches.", onRetry = { retry++ })
             ms == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            ms.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    "No matches for ${club.name} on ${FestSchedule.formatDayLong(day).ifEmpty { day }}.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            ms.isEmpty() -> EmptyState("No matches for ${club.name} on ${FestSchedule.formatDayLong(day).ifEmpty { day }}.")
             else -> LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
