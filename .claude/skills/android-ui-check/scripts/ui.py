@@ -30,7 +30,7 @@ SDK = os.environ.get("ANDROID_HOME") or os.path.expanduser("~/Library/Android/sd
 ADB = f"{SDK}/platform-tools/adb"
 OUT = os.environ.get("MT_UI_OUT") or os.path.join(tempfile.gettempdir(), "mt-ui-check")
 PKG = "com.missingtable.scorer.local"
-TIMEOUT = 25
+TIMEOUT = int(os.environ.get("MT_UI_TIMEOUT", 25))
 
 
 def adb(*args):

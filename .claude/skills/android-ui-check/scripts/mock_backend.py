@@ -192,7 +192,7 @@ class H(BaseHTTPRequestHandler):
         season = {"id": 1, "name": "2026-2027", "is_current": True,
                   "start_date": "2026-08-01", "end_date": "2027-07-31"}
         fixed = {"api/current-season": season, "api/seasons": [season],
-                 "api/age-groups": [{"id": 1, "name": "U15"}], "api/match-types": [{"id": 1, "name": "League"}],
+                 "api/age-groups": [{"id": 1, "name": "U15"}, {"id": 2, "name": "U16"}], "api/match-types": [{"id": 1, "name": "League"}],
                  "api/match-types/available": [{"id": 1, "name": "League", "has_standings": True, "in_division": 4}],
                  "api/leagues": [{"id": 1, "name": "Homegrown"}], "api/table": table(),
                  "api/divisions": [{"id": 1, "name": "Northeast", "league_id": 1}],

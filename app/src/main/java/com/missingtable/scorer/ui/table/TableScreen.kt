@@ -110,34 +110,48 @@ fun TableScreen(
     // What stage 1 last settled, and what stage 2 last settled — see below.
     var competitionScope by remember { mutableStateOf<TableScope?>(null) }
     var tableKey by remember { mutableStateOf<TableKey?>(null) }
+    // The selections `tableKey` was settled for. While they differ from the
+    // ones on screen, the rows belong to the last choice (SB-2263).
+    var settledFor by remember { mutableStateOf<Pair<TableScope, String>?>(null) }
 
     var standings by remember { mutableStateOf<List<StandingRow>?>(null) }
     // Column sort (SB-1651); null = standings order. Kept across filter changes, as on the web.
     var sort by remember { mutableStateOf<StandingsSort.Sort?>(null) }
     var coverage by remember { mutableStateOf<TableCoverage?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Try again adds one, which runs every stage again (SB-2263).
+    var attempt by remember { mutableStateOf(0) }
 
     val divisionOptions = conferences ?: allDivisions.filter { it.leagueId == selectedLeague }
     val competitionChips = TableCompetitions.chips(competitions)
 
-    LaunchedEffect(Unit) {
-        runCatching { container.api.ageGroups() }.onSuccess { list ->
-            ageGroups = list
-            if (selectedAgeGroup == null) {
-                selectedAgeGroup = (list.firstOrNull { it.name == "U14" } ?: list.firstOrNull())?.id
+    // Only the lists still missing, so Try again keeps what did load.
+    LaunchedEffect(attempt) {
+        if (ageGroups.isEmpty()) {
+            readOrNull { container.api.ageGroups() }?.let { list ->
+                ageGroups = list
+                if (selectedAgeGroup == null) {
+                    selectedAgeGroup = (list.firstOrNull { it.name == "U14" } ?: list.firstOrNull())?.id
+                }
             }
         }
-        runCatching { container.api.leagues() }.onSuccess { list ->
-            // Chips are divisions, so Flex (a competition of Homegrown) and
-            // retired leagues never become one — see Leagues.divisionChips.
-            leagues = Leagues.divisionChips(list)
-            if (selectedLeague == null) selectedLeague = Leagues.defaultChip(list)?.id
+        if (leagues.isEmpty()) {
+            readOrNull { container.api.leagues() }?.let { list ->
+                // Chips are divisions, so Flex (a competition of Homegrown) and
+                // retired leagues never become one — see Leagues.divisionChips.
+                leagues = Leagues.divisionChips(list)
+                if (selectedLeague == null) selectedLeague = Leagues.defaultChip(list)?.id
+            }
         }
-        runCatching { container.api.seasons() }.onSuccess { list ->
-            seasons = list
-            if (selectedSeason == null) selectedSeason = Seasons.pickCurrent(list)?.id
+        if (seasons.isEmpty()) {
+            readOrNull { container.api.seasons() }?.let { list ->
+                seasons = list
+                if (selectedSeason == null) selectedSeason = Seasons.pickCurrent(list)?.id
+            }
         }
-        runCatching { container.api.divisions() }.onSuccess { allDivisions = it }
+        // Without all three no later stage runs, so nothing else would say so.
+        if (selectedAgeGroup == null || selectedLeague == null || selectedSeason == null) error = LOAD_FAILED
+        if (allDivisions.isEmpty()) readOrNull { container.api.divisions() }?.let { allDivisions = it }
     }
 
     // One pipeline, each stage keyed only on what the stage before it settled
@@ -150,20 +164,16 @@ fun TableScreen(
     // Homegrown at U15 is League and Flex; at U13 League alone, so no row
     // shows. A choice this selection doesn't play falls back to the division's
     // own.
-    LaunchedEffect(selectedLeague, selectedSeason, selectedAgeGroup) {
+    LaunchedEffect(selectedLeague, selectedSeason, selectedAgeGroup, attempt) {
         val league = selectedLeague ?: return@LaunchedEffect
         val season = selectedSeason ?: return@LaunchedEffect
         val ageGroup = selectedAgeGroup ?: return@LaunchedEffect
-        val list = try {
+        val list = readOrNull {
             container.api.availableMatchTypes(seasonId = season, ageGroupId = ageGroup, leagueId = league)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            emptyList()
-        }
+        }.orEmpty()
         competitions = list
         selectedCompetition = TableCompetitions.resolve(list, selectedCompetition)
-        competitionScope = TableScope(league, season, ageGroup)
+        competitionScope = TableScope(league, season, ageGroup, attempt)
     }
 
     // 2. Competition → its conferences (Flex has its own). Keep the current
@@ -172,17 +182,13 @@ fun TableScreen(
     LaunchedEffect(competitionScope, selectedCompetition) {
         val scope = competitionScope ?: return@LaunchedEffect
         val competition = selectedCompetition ?: return@LaunchedEffect
-        val read = try {
+        val read = readOrNull {
             container.api.availableDivisions(
                 leagueId = scope.league,
                 seasonId = scope.season,
                 ageGroupId = scope.ageGroup,
                 matchType = TableCompetitions.conferencesMatchType(competition),
             )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
         }
         conferences = read
         val options = read ?: allDivisions.filter { it.leagueId == scope.league }
@@ -190,14 +196,16 @@ fun TableScreen(
         selectedDivision = division
         if (division == null) {
             // No conference has fixtures here: say so rather than keep the
-            // last selection's table on screen, or spin forever.
+            // last selection's table on screen, or spin forever. A failed read
+            // is not "no conference", so that says it failed.
             tableKey = null
             standings = emptyList()
             coverage = null
-            error = null
+            error = if (read == null) LOAD_FAILED else null
         } else {
-            tableKey = TableKey(scope.season, scope.ageGroup, division, competition)
+            tableKey = TableKey(scope.season, scope.ageGroup, division, competition, scope.attempt)
         }
+        settledFor = scope to competition
     }
 
     // 3. The table. match_type is always sent: the API defaults to League, and
@@ -216,7 +224,7 @@ fun TableScreen(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = "Couldn't load the table"
+            error = LOAD_FAILED
         }
     }
 
@@ -293,8 +301,18 @@ fun TableScreen(
         // and then — it builds it from a snapshot observer, after the branch
         // was chosen. Switching league or division sets `standings` back to
         // null in between, and the `!!` ran on the new value.
-        val rows = standings
-        val message = error
+        // Rows and message wait for the new selection: with a weak signal the
+        // reads take a while, and one age group's table must not sit under another.
+        val settled = settledFor
+        val stale = settled != null && settled != selectedLeague?.let { league ->
+            selectedSeason?.let { season ->
+                selectedAgeGroup?.let { age ->
+                    selectedCompetition?.let { TableScope(league, season, age, attempt) to it }
+                }
+            }
+        }
+        val rows = standings.takeUnless { stale }
+        val message = error.takeUnless { stale }
 
         // Captions (SB-1043, SB-1027): what a combined view counted, and why
         // a Flex line can read 1W 2D = 7.
@@ -310,7 +328,11 @@ fun TableScreen(
             }
 
         when {
-            message != null -> EmptyState(message)
+            message != null -> EmptyState(message, onRetry = {
+                error = null
+                standings = null
+                attempt++
+            })
             rows == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
@@ -361,9 +383,28 @@ fun TableScreen(
     }
 }
 
-private data class TableScope(val league: Int, val season: Int, val ageGroup: Int)
+private const val LOAD_FAILED = "Couldn't load the table"
 
-private data class TableKey(val season: Int, val ageGroup: Int, val division: Int, val competition: String)
+/** Null when the read failed. Cancellation still ends the caller. */
+private suspend fun <T> readOrNull(read: suspend () -> T): T? = try {
+    read()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    null
+}
+
+// `attempt` makes Try again a new value, so the stage after it runs even when
+// the selections are the same.
+private data class TableScope(val league: Int, val season: Int, val ageGroup: Int, val attempt: Int)
+
+private data class TableKey(
+    val season: Int,
+    val ageGroup: Int,
+    val division: Int,
+    val competition: String,
+    val attempt: Int,
+)
 
 @Composable
 private fun ChipRow(
