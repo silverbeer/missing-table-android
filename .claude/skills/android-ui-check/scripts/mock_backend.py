@@ -44,9 +44,9 @@ def event(kind, **kw):
     return e
 
 
-def reset(stage="first", red=None, checks="ok", cup=None):
+def reset(stage="first", red=None, checks="ok", cup=None, rating="ok"):
     S.clear()
-    S.update(next=1000, events=[], log=[], seen=set(), checks=checks, cup=cup, kicks=[], shootout=None,
+    S.update(next=1000, events=[], log=[], seen=set(), checks=checks, cup=cup, rating=rating, kicks=[], shootout=None,
              lineups={HOME: lineup(HOME), AWAY: lineup(AWAY)},
              clock={"kickoff_time": None, "halftime_start": None, "second_half_start": None,
                     "match_end_time": None})
@@ -88,6 +88,81 @@ def live():
             "age_group_name": "U15", "recent_events": S["events"][::-1][:50], "pitch_events": pitch, **S["clock"],
             **({"shootout_start": S["shootout"], "shootout_best_of": 5, "shootout_eligible": True,
                 "shootout_kicks": S["kicks"]} if S["shootout"] else {})}
+
+
+def rating_row(rank, tid, team, rating, conf, conf_rank, tier, mp=12, w=7, d=3, l=2, move=(None, None),
+               badges=(), comparable=True):
+    return {"rank": rank, "team_id": tid, "team": team, "club_logo_url": None, "rating": rating,
+            "rank_change_7d": move[0], "rating_change_7d": move[1], "w": w, "d": d, "l": l, "mp": mp,
+            "conference": conf, "registered_division": None, "conference_rank": conf_rank, "tier": tier,
+            "badges": list(badges), "xconf_mp": 4, "comparable_nationally": comparable}
+
+
+def power_rating(q):
+    """GET /api/rankings: national with tiers, or by conference; the pro list at U16 up."""
+    if S["rating"] == "fail":
+        return ({"detail": "The Power Rating is unavailable right now"}, 503)
+    age, listing = q.get("age_group", "U15"), q.get("listing", "homegrown")
+    base = {"league": "Homegrown", "age_group": age, "season": "2026-2027", "listing": listing,
+            "conferences": ["Northeast", "Florida"], "tiers": [], "teams": [], "unranked": [],
+            "run": {"id": 13, "computed_at": "2026-12-20T10:00:04Z", "matches_counted": 410},
+            "movement_since": {"run_id": 9, "computed_at": "2026-12-13T10:00:02Z"},
+            "publication": {"national": True, "reason": None},
+            "coverage": {"min_matches": 6, "note": "410 matches rated across 8 conferences."}}
+    if S["rating"] == "empty":
+        return ({**base, "run": None, "movement_since": None, "publication": None, "coverage": None,
+                 "reason": "No Power Rating has been run for this age group yet."},)
+    tiers = [{"key": "elite", "label": "Elite", "min": 1700}, {"key": "contender", "label": "Contender", "min": 1600},
+             {"key": "above_average", "label": "Above average", "min": 1500}]
+    if listing == "pro_academy":
+        return ({**base, "view": "national", "tiers": tiers, "conferences": ["Pro Player Pathway"], "teams": [
+            rating_row(1, 701, "Pro Academy FC", 1720, "Pro Player Pathway", 1, "elite", move=(0, 6)),
+            rating_row(2, 702, "City Pro Academy", 1655, "Pro Player Pathway", 2, "contender", move=(1, 11))]},)
+    teams = [
+        rating_row(1, 1, "Mock Home", 1742, "Northeast", 1, "elite", mp=14, w=11, d=2, l=1, move=(2, 18)),
+        rating_row(2, 2, "Mock Away", 1688, "Northeast", 2, "contender", move=(-1, -9), badges=["provisional"]),
+        rating_row(3, 3, "Harbour FC", 1604, "Florida", 1, "contender", move=(0, 0)),
+        rating_row(4, 4, "Valley United Academy of Football", 1517, "Florida", 2, "above_average", mp=9, w=4, d=2,
+                   l=3, move=(None, None), badges=["low_cross_conference"]),
+        rating_row(5, 5, "Riverside SC", 1462, "Northeast", 3, None, move=(-2, -21)),
+        rating_row(None, 6, "Island Rovers", 1530, "Northeast", 4, None, comparable=False)]
+    unranked = [{"team_id": 7, "team": "Late Starters", "conference": "Florida", "mp": 4, "needed": 6},
+                {"team_id": 8, "team": "New Club", "conference": None, "registered_division": "West", "mp": 2,
+                 "needed": 6}]
+    if q.get("view") == "conference":
+        teams = sorted(teams, key=lambda t: (t["conference"], t["conference_rank"]))
+        return ({**base, "view": "conference", "teams": [{**t, "rank": None, "tier": None} for t in teams],
+                 "unranked": unranked},)
+    return ({**base, "view": "national", "tiers": tiers, "teams": teams, "unranked": unranked},)
+
+
+def power_rating_team(tid, q):
+    """GET /api/rankings/teams/{id}: why it is rated there. Team 7 has no rated match."""
+    if S["rating"] == "fail":
+        return ({"detail": "The Power Rating is unavailable right now"}, 503)
+    if tid == 7:
+        return ({"team": "Late Starters", "in_run": False, "reason": "No rated match in this run yet."},)
+
+    def mv(i, day, opp, res, gf, ga, exp, delta, after, opp_r, comp="League", doubled=False, pf=None, pa=None):
+        return {"match_id": 900 + i, "match_date": day, "opponent_id": 50 + i, "opponent": opp, "result": res,
+                "goals_for": gf, "goals_against": ga, "penalties_for": pf, "penalties_against": pa, "expected": exp,
+                "delta": delta, "competition": comp, "rating_after": after, "opponent_rating": opp_r,
+                "doubled": doubled}
+    deltas = [mv(1, "2026-09-06", "Mock Away", "W", 2, 1, 0.5, 30.0, 1530, 1500, doubled=True),
+              mv(2, "2026-09-20", "Riverside SC", "W", 4, 0, 0.54, 79.6, 1610, 1495, doubled=True),
+              mv(3, "2026-10-04", "Harbour FC", "D", 1, 1, 0.61, -6.6, 1603, 1540, comp="MLS NEXT Fest", pf=4, pa=5),
+              mv(4, "2026-12-06", "Valley United Academy of Football", "W", 3, 0, 0.62, 139.0, 1742, 1517)]
+    return ({"team": "Mock Home", "listing": "homegrown", "in_run": True, "rating": 1742, "rank": 1,
+             "conference": "Northeast", "conference_rank": 1, "badges": ["provisional"], "ranked": True,
+             "needed": None, "mp": 14, "w": 11, "d": 2, "l": 1, "start_rating": 1500,
+             "sos": {"rating": 1513, "rank": 3, "of": 19, "scope": "conference"},
+             "biggest_movers": sorted(deltas, key=lambda m: -abs(m["delta"]))[:3], "deltas": deltas,
+             "unrated": [{"match_id": 990, "match_date": "2026-08-29", "opponent_id": 99, "opponent": "Springfield SYC",
+                          "result": "L", "goals_for": 0, "goals_against": 5, "competition": "Copa Rayados East Coast",
+                          "reason": "untracked_tournament", "reason_text": "Not a rated tournament"}],
+             "history": [{"run_id": 7, "computed_at": "2026-11-29T10:00:00Z", "rating": 1603},
+                         {"run_id": 9, "computed_at": "2026-12-13T10:00:00Z", "rating": 1724},
+                         {"run_id": 13, "computed_at": "2026-12-20T10:00:00Z", "rating": 1742}]},)
 
 
 def table():
@@ -202,6 +277,10 @@ class H(BaseHTTPRequestHandler):
                  "api/users/me/notification-preferences": {"preferences": {}}}
         if p in fixed:
             return (fixed[p],)
+        if p == "api/rankings":
+            return power_rating(q)
+        if r := re.fullmatch(r"api/rankings/teams/(\d+)", p):
+            return power_rating_team(int(r[1]), q)
         if r := re.fullmatch(r"api/teams/(\d+)/roster", p):
             return ({"roster": roster(int(r[1]))},)
         if r := re.fullmatch(rf"api/matches/{MATCH}/(.+)", p):

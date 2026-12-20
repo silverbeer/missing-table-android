@@ -88,6 +88,27 @@ interface MtApi {
         @Query("limit") limit: Int = 20,
     ): LeaderboardsResult
 
+    /**
+     * The MT Power Rating (SB-1903). [view] null lets the API pick: national
+     * when the run can be compared nationally. [listing] "pro_academy" is the
+     * pro academies' own list, at U16, U17 and U19 only.
+     */
+    @GET("api/rankings")
+    suspend fun powerRating(
+        @Query("age_group") ageGroup: String,
+        @Query("league") league: String = "Homegrown",
+        @Query("view") view: String? = null,
+        @Query("listing") listing: String? = null,
+    ): PowerRatingResult
+
+    /** One team in the latest run: why it is rated where it is. */
+    @GET("api/rankings/teams/{teamId}")
+    suspend fun powerRatingTeam(
+        @Path("teamId") teamId: Int,
+        @Query("age_group") ageGroup: String,
+        @Query("league") league: String = "Homegrown",
+    ): PowerRatingTeam
+
     @GET("api/leaderboards/goals")
     suspend fun goalsLeaderboard(
         @Query("season_id") seasonId: Int,

@@ -26,7 +26,8 @@ object Rankings {
     /** Per-match boards and the two records; totals are left to the CLI. */
     val BOARD_ORDER = listOf("ppg", "gf_pg", "ga_pg", "gd_pg", "unbeaten", "pro_wins")
 
-    const val NOT_A_RANKING = "Stat boards, not a ranking: conferences only meet at tournaments."
+    /** The web's line (SB-2152); the full note is one tap away. */
+    const val COUNTED = "League and Flex only. Fest not counted."
 
     /** The boards shown, in the web's order; unknown keys are dropped. */
     fun boards(r: LeaderboardsResult?): List<StatBoard> {

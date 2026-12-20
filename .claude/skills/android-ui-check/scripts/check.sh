@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Emulator checks against the mock API. See ../SKILL.md.
-#   check.sh start | red-card | half-time | offline | table-offline | looks | stop
+#   check.sh start | red-card | half-time | offline | table-offline | rating | looks | stop
 # `start` records what it started in $MT_UI_OUT; `stop` ends only that.
 set -euo pipefail
 
@@ -120,6 +120,25 @@ cmd_table_offline() {
   MT_UI_TIMEOUT=60 ui net=off "tap=U16" "gone=Harbour FC" "wait=Couldn't load the table" net=on "tap=Try again" "wait=Harbour FC" writes=
 }
 
+# The Power Rating: the list, a team's details, how it works; then the
+# empty and failed states. Light, then dark.
+cmd_rating() {
+  trap 'ui theme=light' EXIT
+  local t
+  for t in light dark; do
+    fresh "stage=scheduled"
+    ui "theme=$t" launch tap=Rating "tap=See the Power Rating" "wait=Place 1, Mock Home.*" "shot=$t-rating-national" \
+      "tap=By conference" "wait=Choose a conference" "shot=$t-rating-conference" \
+      "tap=U16" "tap=Pro academies" "wait=.*Pro Academy FC.*" "shot=$t-rating-pro" "tap=Homegrown" "tap=National" \
+      "tap=Place 1, Mock Home.*" "wait=Results that moved it most" "shot=$t-rating-team" back \
+      "tap=How it works" "wait=In short" "shot=$t-rating-how" back
+  done
+  # No run yet and a failed load each say so; Try again recovers.
+  ui reset=rating=empty "tap=U17" "wait=No Power Rating yet" shot=rating-empty \
+    reset=rating=fail "tap=U19" "wait=The Power Rating is unavailable right now." shot=rating-failed \
+    reset=rating=ok "tap=Try again" "wait=Place 1, Mock Home.*" writes=
+}
+
 # The main screens, light then dark, for a change to colours or components.
 cmd_looks() {
   trap 'ui theme=light' EXIT
@@ -160,7 +179,7 @@ cmd_stop() {
 cmd="${1:-}"
 case "$cmd" in
   start | stop) ;;
-  red-card | half-time | offline | table-offline | looks)
+  red-card | half-time | offline | table-offline | rating | looks)
     ANDROID_SERIAL="$(running_emulator)"
     [ -n "$ANDROID_SERIAL" ] && mock_up || { echo "run check.sh start first" >&2; exit 1; }
     export ANDROID_SERIAL

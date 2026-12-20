@@ -55,32 +55,39 @@ import com.missingtable.scorer.data.api.LeaderboardsResult
 import com.missingtable.scorer.data.api.StatBoard
 import com.missingtable.scorer.domain.Rankings
 import com.missingtable.scorer.ui.common.EmptyState
+import com.missingtable.scorer.ui.common.PrimaryButton
 import com.missingtable.scorer.ui.common.TeamCrest
 import com.missingtable.scorer.ui.leaderboard.LeaderboardScreen
 import com.missingtable.scorer.ui.team.TeamLink
 
 /**
- * The Ranking tab (SB-1902): the web's cross-conference Leaderboards
- * (SB-1785), with the app's Top scorers beside them. Two views under one
- * bottom-bar tab so the bar stays at five — six crowds a phone.
+ * The Rating tab (SB-1902): the web's cross-conference Leaderboards
+ * (SB-1785), the Power Rating (SB-1903, web SB-1809) and the app's Top
+ * scorers. Three views under one bottom-bar tab so the bar stays at five —
+ * six crowds a phone. Leaderboards and the Power Rating share the age group.
  */
 @Composable
 fun RankingScreen(
     container: AppContainer,
     onOpenTeam: (TeamLink) -> Unit,
+    onOpenPowerRatingTeam: (PowerRatingLink) -> Unit = {},
+    onOpenPowerRatingHow: () -> Unit = {},
     // A link from elsewhere (the Fest MOTD banner, SB-2003): open this board, once.
     preset: Rankings.Preset? = null,
     onPresetUsed: () -> Unit = {},
 ) {
     var view by rememberSaveable { mutableIntStateOf(0) }
+    var age by rememberSaveable { mutableStateOf(Rankings.AGE_GROUPS.first()) }
     LaunchedEffect(preset) { if (preset != null) view = 0 }
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = view) {
             Tab(selected = view == 0, onClick = { view = 0 }, text = { Text("Leaderboards", maxLines = 1) })
-            Tab(selected = view == 1, onClick = { view = 1 }, text = { Text("Top scorers", maxLines = 1) })
+            Tab(selected = view == 1, onClick = { view = 1 }, text = { Text("Power Rating", maxLines = 1) })
+            Tab(selected = view == 2, onClick = { view = 2 }, text = { Text("Top scorers", maxLines = 1) })
         }
         when (view) {
-            0 -> LeaderboardsPanel(container, onOpenTeam, preset, onPresetUsed)
+            0 -> LeaderboardsPanel(container, onOpenTeam, age, { age = it }, preset, onPresetUsed, onOpenPowerRating = { view = 1 })
+            1 -> PowerRatingPanel(container, age, { age = it }, onOpenPowerRatingTeam, onOpenPowerRatingHow)
             else -> Box(Modifier.padding(top = 8.dp)) { LeaderboardScreen(container) }
         }
     }
@@ -90,14 +97,16 @@ fun RankingScreen(
 private fun LeaderboardsPanel(
     container: AppContainer,
     onOpenTeam: (TeamLink) -> Unit,
+    age: String,
+    onAge: (String) -> Unit,
     preset: Rankings.Preset?,
     onPresetUsed: () -> Unit,
+    onOpenPowerRating: () -> Unit,
 ) {
-    var age by rememberSaveable { mutableStateOf(Rankings.AGE_GROUPS.first()) }
     var league by rememberSaveable { mutableStateOf(Rankings.LEAGUE) }
     LaunchedEffect(preset) {
         val p = preset ?: return@LaunchedEffect
-        age = p.ageGroup
+        onAge(p.ageGroup)
         league = p.league
         onPresetUsed()
     }
@@ -128,7 +137,7 @@ private fun LeaderboardsPanel(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { ComingSoon() }
+        item { LaunchNote(onOpenPowerRating) }
         item {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -136,7 +145,7 @@ private fun LeaderboardsPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Rankings.AGE_GROUPS.forEach { a ->
-                    FilterChip(selected = a == age, onClick = { age = a }, label = { Text(a) })
+                    FilterChip(selected = a == age, onClick = { onAge(a) }, label = { Text(a) })
                 }
                 // Homegrown or Academy (SB-2003): the MOTD link can open either.
                 Rankings.LEAGUES.forEach { l ->
@@ -184,9 +193,9 @@ private fun teamLink(row: LeaderRow, r: LeaderboardsResult) = TeamLink(
     ageGroupName = r.ageGroup?.name,
 )
 
-/** SB-1803: the Power Rating is announced before it ships; the wording promises only the approved design. */
+/** The web's launch note (SB-2149): what the Power Rating is, and the way to it. */
 @Composable
-private fun ComingSoon() {
+private fun LaunchNote(onOpen: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -195,7 +204,7 @@ private fun ComingSoon() {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "COMING SOON",
+                "NEW",
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(3.dp))
                     .padding(horizontal = 5.dp, vertical = 1.dp),
@@ -208,10 +217,13 @@ private fun ComingSoon() {
         }
         Spacer(Modifier.height(2.dp))
         Text(
-            "One rating for every Homegrown team from U15 to U19, built from results and opponent strength. " +
-                "It appears once MLS NEXT Fest results connect the conferences.",
+            "One rating for every Homegrown team from U15 to U19 and every pro academy from U16 to U19, " +
+                "built from League, Flex and MLS NEXT Fest results and the strength of every opponent. " +
+                "See where your team stands.",
             style = MaterialTheme.typography.bodySmall,
         )
+        Spacer(Modifier.height(6.dp))
+        PrimaryButton("See the Power Rating", onClick = onOpen)
     }
 }
 
@@ -223,7 +235,7 @@ private fun Coverage(r: LeaderboardsResult, age: String) {
         Rankings.coverageLine(r, age)?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Muted(Rankings.NOT_A_RANKING)
+        Muted(Rankings.COUNTED)
         val note = r.coverage?.note
         if (!note.isNullOrBlank()) {
             TextButton(onClick = { open = !open }, contentPadding = PaddingValues(0.dp)) {
