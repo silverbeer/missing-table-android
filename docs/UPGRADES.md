@@ -69,6 +69,24 @@ Looked up in December 2026:
   build is already past it. Kotlin 2.2.20 covers Gradle 8.14 and AGP 8.11.1.
 - Recent KSP versions no longer include the Kotlin version in their own.
 
+### Held for the platform round (December 2026)
+
+The library round in SB-2216 stopped short of these. Each moves as soon as the
+platform step it waits on is done:
+
+| Library | Held at | Newer needs |
+|---|---|---|
+| androidx.core | 1.18.0 | 1.19 and up: AGP 9.1 |
+| navigation | 2.9.8 | 2.10 and up: AGP 9.1 |
+| lifecycle | 2.9.2 | 2.9.3 and up: Compose 1.9 (a BOM update); 2.11: AGP 9.1 |
+| activity | 1.11.0 | 1.12 and up: Compose 1.9 |
+| kotlinx.serialization | 1.9.0 | 1.10 and up: Kotlin 2.3 (1.13 is built with 2.4) |
+
+A library that pulls Compose past the BOM leaves Compose on mixed versions,
+which can crash at run time. Check with
+`./gradlew :app:dependencies --configuration localReleaseRuntimeClasspath`
+that every `androidx.compose` library resolves to one version.
+
 ## JDK
 
 Move only with a reason, such as a Gradle or AGP version that requires it, and
